@@ -23,14 +23,14 @@ def _integrate(L, seen_free, seen_occ, stamp, pts, c, t, origin, vs, val_free, v
     pidx = np.empty((n, 3), np.int64)
     for r in range(n):
         for a in range(3):
-            pidx[r, a] = np.int64(np.floor((pts[r, a] - origin[a]) / vs))
+            pidx[r, a] = np.int64(np.floor((pts[r, a] - origin[a]) / vs)) ## convertit coordonnées monde en indice voxel
     # 1. voxels traversés (hors voxel du point), chacun une seule fois
     for r in range(n):
         d0 = pts[r, 0] - c[0]
         d1 = pts[r, 1] - c[1]
         d2 = pts[r, 2] - c[2]
         for s in range(len(t)):
-            i = np.int64(np.floor((c[0] + t[s] * d0 - origin[0]) / vs))
+            i = np.int64(np.floor((c[0] + t[s] * d0 - origin[0]) / vs)) ## position intermédiaire le long du rayon et conversion monde-voxel
             j = np.int64(np.floor((c[1] + t[s] * d1 - origin[1]) / vs))
             k = np.int64(np.floor((c[2] + t[s] * d2 - origin[2]) / vs))
             if i < 0 or j < 0 or k < 0 or i >= Nx or j >= Ny or k >= Nz:
@@ -73,7 +73,7 @@ class VoxelMap:
         if len(pts) == 0:
             return
         length = np.linalg.norm(pts - cam_center, axis=1).max()
-        n_ech = int(length / (self.voxel_size * step_frac)) + 1
+        n_ech = int(length / (self.voxel_size * step_frac)) + 1 ## nombre de points placés le long du rayon le plus long
         t = np.linspace(0, 1, n_ech)
         max_par_frame = int(min(max(max_par_frame, 1), 255))   # le compteur par voxel tient sur 8 bits (stamp * 256)
         self._stamp += 1
