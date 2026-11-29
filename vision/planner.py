@@ -92,7 +92,7 @@ def classify(vmap, y_min, y_max, r_total, k_unk=0.35, k_prox=3.0, seuil_occ=0.0,
 
     # 4. sorties
     blocked = dist < r_total                     # obstacle gonflé
-    prox = np.clip((d_secu - dist) / d_secu, 0, 1) ** 2
+    prox = np.clip((d_secu - dist) / d_secu, 0, 1) ** 2 # rampe pour pousser le drone à ne pas frôler l'obstacle
     cost_extra = (k_unk * unknown + k_prox * prox).astype(np.float32)
     if details:                                  # pour follow : état franchement libre et distance aux obstacles
         libre = L < -seuil_free

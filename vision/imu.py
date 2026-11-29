@@ -197,7 +197,7 @@ class SimIMU:
         self.rel, self.ms_w, self.ms_f = rel_noise, None, None
         self.sg, self.sa, self.wg, self.wa = gyro_noise, acc_noise, gyro_walk, acc_walk
         self.rng = np.random.default_rng(seed)
-        self.bg, self.ba = np.zeros(3), np.zeros(3)
+        self.bg, self.ba = np.zeros(3), np.zeros(3) # biais courant du gyro et accéléromètre
         self.R0 = drone.flight.rotation.copy()
         self.v0 = np.array(drone.velocity, float)
 
