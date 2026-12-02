@@ -7,8 +7,11 @@ commande. Cette pose estimée sert partout : triangulation -> carte de voxels, d
 suivi du chemin (follow). La pose vraie (MuJoCo) ne sert qu'à initialiser la VIO et à mesurer son
 erreur (--pose vraie : la VIO tourne mais le drone vole avec la pose vraie, pour comparer).
 
-Chaîne par image : capture -> coins (Harris) -> VIO (KLT + stéréo + optimisation) -> appariement
--> triangulation (pose VIO) -> voxels -> classify -> A*.
+Chaîne par image (défaut, --front flot) : capture -> gris -> SGBM demi -> VIO (vision/flot.py : suivi DIS FAST recalé
+par le gyro, points à fort gradient, disparité lue dans la SGBM ; optimisation) -> carte = points SGBM jusqu'à
+--portee-dense (défaut : --portee) -> voxels -> classify -> A*. Ni coins de Harris ni appariement ZNCC.
+Ancienne chaîne (--front coins) : capture -> coins (Harris) -> VIO (KLT + stéréo ZNCC + optimisation) -> appariement
+-> triangulation (pose VIO) [+ SGBM demi jusqu'à 8 m] -> voxels -> classify -> A*.
 
 Sorties (dossier --save, par défaut sorties_test_vslam/<env>/ à côté du script) :
   test_vslam.mp4  comme test_vol.mp4, avec la trajectoire estimée (violet) et l'erreur de la VIO
@@ -22,7 +25,8 @@ Sorties (dossier --save, par défaut sorties_test_vslam/<env>/ à côté du scri
     python test_vslam.py --env murs --duree 90
     python test_vslam.py --klt perso                     # ton KLT (vision/klt.py) au lieu du corrigé (klt_ref.py)
     python test_vslam.py --pose vraie                    # vol avec la pose vraie, VIO en observateur
-    python test_vslam.py --stereo coins                  # carte avec les coins seuls (avant la stéréo dense)
+    python test_vslam.py --front coins                   # ancienne VIO (Harris + KLT + ZNCC), carte coins + SGBM demi
+    python test_vslam.py --front coins --stereo coins    # carte avec les coins seuls (avant la stéréo dense)
 """
 
 import argparse
@@ -54,6 +58,7 @@ from vision.matching import to_gray
 from vision.triangulation import triangulate
 from vision.voxels import VoxelMap
 from vision.vslam import FrontEnd, VIO
+from vision.flot import FrontEndFlot
 from stereo_dense import disparite_sgbm, points_denses
 
 STEPS = ("capture", "coins", "VIO", "appariement", "triangulation", "voxels", "classify", "A*", "dense")
@@ -111,6 +116,36 @@ def perceive_vio(frame, args, t, vio, use_true, vm=None):
         P_w = np.vstack([P_w, Pd]) if len(Pd) else P_w
         t[8] = time.perf_counter() - t0
     return P_w, C, ptsL, Z, len(cL)
+
+
+def perceive_flot(frame, args, t, vio, use_true, vm=None):
+    """--front flot : gris -> SGBM -> VIO (DIS + gradient + disparité SGBM) -> points SGBM pour la carte.
+    t[1] = conversion en gris, t[2] = VIO, t[3] = t[4] = 0 (plus d'appariement ni de triangulation de coins),
+    t[8] = SGBM + points denses. ptsL / Z = points VIO avec disparité (affichage)."""
+    imgL, imgR = frame.images[0], frame.images[1]
+    K = frame.K
+    B = float(np.linalg.norm(frame.Cs[1] - frame.Cs[0]))
+    t0 = time.perf_counter()
+    gL, gR = to_gray(imgL), to_gray(imgR)
+    t1 = time.perf_counter()
+    D = disparite_sgbm(imgL, imgR, demi=args.stereo != "sgbm")
+    t2 = time.perf_counter()
+    vio.front.disp = D
+    vio.add_frame(frame.t, gL, gR)
+    R, C = (frame.Rs[0], frame.Cs[0]) if use_true else vio.cam_pose()
+    t3 = time.perf_counter()
+    P_w = np.empty((0, 3))
+    if vm is not None:
+        P_w = points_denses(D, K, B, R, C, min(args.portee_dense, args.portee), vm.origin, vm.voxel_size,
+                            min_pts=args.min_pts_dense)
+    t4 = time.perf_counter()
+    t[1], t[2], t[3], t[4], t[8] = t1 - t0, t3 - t2, 0.0, 0.0, (t2 - t1) + (t4 - t3)
+    pts = vio.front.pts
+    xi = np.clip(np.round(pts[:, 0]).astype(int), 0, D.shape[1] - 1)
+    yi = np.clip(np.round(pts[:, 1]).astype(int), 0, D.shape[0] - 1)
+    d = D[yi, xi] if len(pts) else np.empty(0)
+    ok = np.isfinite(d) & (d > 0.5)
+    return P_w.reshape(-1, 3), C, pts[ok], K[0, 0] * B / d[ok], len(pts)
 
 
 def make_klt(args):
@@ -184,6 +219,11 @@ def main():
     # VIO
     ap.add_argument("--pose", choices=("vio", "vraie"), default="vio",
                     help="pose utilisée pour la carte et la commande ; vraie = VIO en simple observateur")
+    ap.add_argument("--front", choices=("flot", "coins"), default="flot",
+                    help="front-end VIO et source de la carte : flot (défaut, vision/flot.py : DIS + gradient + SGBM, sans Harris "
+                         "ni ZNCC, carte = SGBM seule) ; coins (ancienne version : Harris + KLT + ZNCC, carte = coins + SGBM)")
+    ap.add_argument("--flot-preset", choices=("ultrafast", "fast", "medium"), default="fast", help="--front flot : preset DIS")
+    ap.add_argument("--flot-fb", type=float, default=1.0, help="--front flot : écart aller-retour max (px)")
     ap.add_argument("--klt", choices=("opencv", "ours", "perso", "ref"), default="opencv",
                     help="opencv (défaut) : cv2.calcOpticalFlowPyrLK ; ours (ou perso, ref) : notre KLT (vision/klt.py)")
     ap.add_argument("--harris", choices=("opencv", "ours"), default="opencv",
@@ -229,8 +269,9 @@ def main():
     ap.add_argument("--stereo", choices=("sgbm_demi", "sgbm", "coins"), default="sgbm_demi",
                     help="points de la carte : coins + SGBM demi-résolution (défaut), coins + SGBM pleine résolution, "
                          "ou coins seuls (version d'avant). La VIO utilise toujours les coins")
-    ap.add_argument("--portee-dense", type=float, default=8.0,
-                    help="portée max des points denses (m) ; au-delà seuls les coins comptent (le bruit SGBM épaissit les surfaces lointaines)")
+    ap.add_argument("--portee-dense", type=float, default=None,
+                    help="portée max des points denses (m). Défaut : --portee avec --front flot (la SGBM est la seule source "
+                         "de la carte), 8 avec --front coins (au-delà seuls les coins comptent : le bruit SGBM épaissit les surfaces lointaines)")
     ap.add_argument("--min-pts-dense", type=int, default=3,
                     help="pixels denses min (1 sur 2 en x et y) par voxel et par image pour garder le voxel")
     ap.add_argument("--voxel", type=float, default=0.25)
@@ -301,7 +342,17 @@ def main():
     p_bcL = R_wb.T @ (np.array(cams[0].position, float) - p_b)
     p_bcR = R_wb.T @ (np.array(cams[1].position, float) - p_b)
     K = cams[0].intrinsics(args.W, args.H)
-    front = FrontEnd(K, n_max=args.n_points, min_dist=args.dist_min, klt=make_klt(args), ransac=not args.no_ransac)
+    if args.portee_dense is None:
+        args.portee_dense = args.portee if args.front == "flot" else 8.0
+    if args.front == "flot":
+        if args.stereo == "coins":
+            raise SystemExit("--stereo coins n'a de sens qu'avec --front coins")
+        front = FrontEndFlot(K, preset=args.flot_preset, fb_max=args.flot_fb, n_max=args.n_points, min_dist=args.dist_min,
+                             ransac=not args.no_ransac)
+    else:
+        front = FrontEnd(K, n_max=args.n_points, min_dist=args.dist_min, klt=make_klt(args), ransac=not args.no_ransac)
+    perceive = perceive_flot if args.front == "flot" else perceive_vio
+    flot_tt = []
     vio = VIO(K, R_bc, p_bcL, p_bcR, R_wb, p_b, drone.velocity, fenetre=args.fenetre,
               kf_parallaxe=args.kf_parallaxe, iters=args.vio_iters, front=front, schur=args.schur,
               sigma_g=max(args.gyro_bruit, 2e-3), sigma_a=max(args.acc_bruit, 2e-2))
@@ -320,9 +371,11 @@ def main():
 
     print(f"\n=== test_vslam : env={args.env} seed={args.seed}, {args.W}x{args.H}, {args.img_par_s:g} img/s, "
           f"v_max {follow_eff['v_max']:g} m/s, pose {'VRAIE (VIO observatrice)' if use_true else 'VIO'}")
-    print(f"  VIO : KLT {args.klt}, {args.n_points} points, fenêtre {args.fenetre} images clés, "
+    print(f"  VIO : " + (f"flot DIS {args.flot_preset} (aller-retour {args.flot_fb:g} px), points à fort gradient, disparité SGBM"
+                         if args.front == "flot" else f"KLT {args.klt}, coins de Harris, ZNCC") + f", {args.n_points} points, fenêtre {args.fenetre} images clés, "
           f"IMU {1 / dt:g} Hz {f'bruit relatif {args.bruit_imu:g}' if args.bruit_imu else 'parfait' if not (args.gyro_bruit or args.acc_bruit) else f'bruit gyro {args.gyro_bruit:g} acc {args.acc_bruit:g}'}")
-    print(f"  carte : coins" + ("" if args.stereo == "coins" else f" + {args.stereo} jusqu'à {min(args.portee_dense, args.portee):g} m (min {args.min_pts_dense} px par voxel)"))
+    print(f"  carte : " + (f"{args.stereo} seule" if args.front == "flot" else "coins" + ("" if args.stereo == "coins" else f" + {args.stereo}"))
+          + ("" if args.stereo == "coins" else f" jusqu'à {min(args.portee_dense, args.portee):g} m (min {args.min_pts_dense} px par voxel)"))
     print("  follow : " + ", ".join(f"{k}={v:g}" if isinstance(v, (int, float)) else f"{k}={v}" for k, v in follow_eff.items()))
     print(f"  départ {np.round(p0, 1)}, cible {np.round(goal_w, 1)}, distance {np.linalg.norm(goal_w - p0):.1f} m")
 
@@ -363,7 +416,9 @@ def main():
             frame = cap.grab(cams, mode, t_sim)
             del scene.target_items
             t[0] = time.perf_counter() - t0
-            P_w, C, ptsL, Z, n_coins = perceive_vio(frame, args, t, vio, use_true, vm)
+            P_w, C, ptsL, Z, n_coins = perceive(frame, args, t, vio, use_true, vm)
+            if args.front == "flot":
+                flot_tt.append(dict(front.tt))
             pos_e, yaw_e = est_pose()
             t0 = time.perf_counter()
             vm.integrate(P_w, C, max_range=args.portee, max_par_frame=args.max_par_frame)
@@ -528,7 +583,12 @@ def main():
              f"    {'étape':<36s} {'médiane':>9s} {'moyenne':>9s} {'max':>9s} {'% total méd.':>13s}"]
     for n, c in cols:
         lines.append(f"    {n:<36s} {1000 * np.median(c):9.1f} {1000 * c.mean():9.1f} {1000 * c.max():9.1f} {100 * np.median(c) / ref:12.0f} %")
-    lines.append(f"    dont VIO front-end (KLT, RANSAC, stéréo) médiane {np.median(vt[:, 0]):.1f} ms, "
+    if args.front == "flot" and len(flot_tt) > 1:
+        ft = {k: 1000 * np.median([d.get(k, 0.0) for d in flot_tt[1:]]) for k in ("suivi", "dis", "renouvellement", "stereo")}
+        lines.append(f"    front-end flot (médianes) : suivi {ft['suivi']:.1f} ms (dont 2 flots DIS {ft['dis']:.1f}), "
+                     f"points à fort gradient {ft['renouvellement']:.1f}, lecture disparité {ft['stereo']:.1f} ; "
+                     f"ici 'coins' = conversion en gris, 'dense' = SGBM + points denses")
+    lines.append(f"    dont VIO front-end (suivi, RANSAC, stéréo) médiane {np.median(vt[:, 0]):.1f} ms, "
                  f"back-end (optimisation) médiane {np.median(vt[:, 1]):.1f} ms")
     lines.append(f"  (statut : {status}, {len(times)} images, {t_sim:.1f} s simulées ; temps réel écoulé {time.perf_counter() - t_wall:.0f} s)")
     print(chr(10).join(lines))
