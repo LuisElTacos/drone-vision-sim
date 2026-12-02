@@ -206,7 +206,7 @@ class SimIMU:
         R1 = self.drone.flight.rotation.copy()
         v1 = np.array(self.drone.velocity, float)
         w = so3_log(self.R0.T @ R1) / dt
-        f = self.R0.T @ ((v1 - self.v0) / dt - G_W)
+        f = self.R0.T @ ((v1 - self.v0) / dt - G_W) # force totale mesurée (accel - gravité)
         self.R0, self.v0 = R1, v1
         if self.wg or self.wa:
             self.bg += self.wg * np.sqrt(dt) * self.rng.standard_normal(3)
@@ -238,7 +238,7 @@ class Preintegration:
 
     def __init__(self, sigma_g=2e-3, sigma_a=2e-2):
         self.sg2, self.sa2 = sigma_g ** 2, sigma_a ** 2
-        self.dR, self.dv, self.dp = np.eye(3), np.zeros(3), np.zeros(3)
+        self.dR, self.dv, self.dp = np.eye(3), np.zeros(3), np.zeros(3) # rotation, variation de vitesse et position due à force totale sans gravité)
         self.dt = 0.0
         self.cov = np.zeros((9, 9))
         self.samples = []
