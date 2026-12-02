@@ -12,6 +12,7 @@ Repère du corps MuJoCo : x avant, y gauche, z haut.
 
 import math
 import operator
+import os
 
 import mujoco
 import numpy as np
@@ -30,13 +31,15 @@ KV, KI = 8.0, 0.8         # gains vitesse : proportionnel (1/s) et intégral (co
 I_MAX = 2.0                # borne du terme intégral (m/s²)
 KR, KW = 300.0, 30.0       # gains attitude (multipliés par l'inertie)
 YAW_ERR_MAX = math.radians(60.0)
+# Mélangeur moteurs : le lacet cède la place à la poussée et au roulis/tangage (désaturation). Actif par défaut ; MIX_PRIO=0 pour désactiver
+MIX_PRIO = os.environ.get("MIX_PRIO", "1") != "0"
 
 # Changement de repère MuJoCo -> simulateur
 C_MJ_TO_SIM = np.array([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]])
 
 
 @njit(cache=True)
-def _control_nb(R, v, w, v_des, psi_des, v_int, ki, kv, tilt_max, J, A_inv, f_max):
+def _control_nb(R, v, w, v_des, psi_des, v_int, ki, kv, tilt_max, J, A_inv, f_max, prio):
     """Contrôleur en cascade (voir MujocoFlight._control) ; met à jour v_int en place."""
     for i in range(3):
         v_int[i] = min(max(v_int[i] + ki * (v_des[i] - v[i]) * TIMESTEP, -I_MAX), I_MAX)
@@ -65,7 +68,18 @@ def _control_nb(R, v, w, v_des, psi_des, v_int, ki, kv, tilt_max, J, A_inv, f_ma
     Jw = J @ w
     tau = -KR * (J @ e_R) - KW * Jw + np.cross(w, Jw)
     thrust = f[0] * R[0, 2] + f[1] * R[1, 2] + f[2] * R[2, 2]
-    u = A_inv @ np.array([thrust, tau[0], tau[1], tau[2]])
+    if prio:   # poussée + roulis/tangage d'abord, puis la plus grande part du couple de lacet qui tient dans [0, f_max]
+        u = A_inv @ np.array([thrust, tau[0], tau[1], 0.0])
+        uz = A_inv @ np.array([0.0, 0.0, 0.0, tau[2]])
+        sc = 1.0
+        for i in range(4):
+            if uz[i] > 1e-12:
+                sc = min(sc, max(f_max - u[i], 0.0) / uz[i])
+            elif uz[i] < -1e-12:
+                sc = min(sc, max(u[i], 0.0) / -uz[i])
+        u = u + max(sc, 0.0) * uz
+    else:
+        u = A_inv @ np.array([thrust, tau[0], tau[1], tau[2]])
     for i in range(4):
         u[i] = min(max(u[i], 0.0), f_max)
     return u
@@ -225,7 +239,7 @@ class MujocoFlight:
         R = np.ascontiguousarray(self.data.xmat[self.bid].reshape(3, 3))
         return _control_nb(R, self.data.qvel[:3].copy(), self.data.qvel[3:6].copy(), np.asarray(v_des, float),
                            float(psi_des), self.v_int, float(self.ki), float(self.kv), float(self.tilt_max),
-                           self.J, self.A_inv, float(self.f_max))
+                           self.J, self.A_inv, float(self.f_max), MIX_PRIO)
 
     def step(self, dt, v_world, yaw_rate_deg):
         """Avance de dt secondes. v_world : vitesse voulue en repère simulateur (m/s)."""

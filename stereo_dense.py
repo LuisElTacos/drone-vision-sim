@@ -14,6 +14,18 @@ import numpy as np
 _SGBM = {}
 
 
+def filtre_bords(D, bord=12, saut=0.10):
+    """Invalide (NaN) les pixels à moins de `bord` px d'un saut de disparité : (max - min) > saut x max dans la fenêtre.
+    La SGBM y étale la disparité de l'avant-plan -> voxels fantômes qui bouchent les passages. bord <= 0 : inchangé."""
+    if bord <= 0:
+        return D
+    k = np.ones((2 * int(bord) + 1,) * 2, np.uint8)
+    nan = np.isnan(D)
+    mx = cv2.dilate(np.where(nan, 0.0, D).astype(np.float32), k)
+    mn = cv2.erode(np.where(nan, 1e6, D).astype(np.float32), k)
+    return np.where((mx - mn) > saut * mx, np.nan, D).astype(np.float32)
+
+
 def disparite_sgbm(imgL, imgR, demi=True, ndisp=128, bs=5, uniq=10):
     """Disparité (H, W) float32 en pixels de la pleine résolution, NaN = pas d'estimation.
     demi=True : calcul sur les images réduites de moitié (4x moins de pixels), disparité remise à l'échelle."""

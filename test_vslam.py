@@ -59,7 +59,7 @@ from vision.triangulation import triangulate
 from vision.voxels import VoxelMap
 from vision.vslam import FrontEnd, VIO
 from vision.flot import FrontEndFlot
-from stereo_dense import disparite_sgbm, points_denses
+from stereo_dense import disparite_sgbm, filtre_bords, points_denses
 
 STEPS = ("capture", "coins", "VIO", "appariement", "triangulation", "voxels", "classify", "A*", "dense")
 
@@ -110,7 +110,7 @@ def perceive_vio(frame, args, t, vio, use_true, vm=None):
     P_w = P_w[ok]
     if args.stereo != "coins" and vm is not None:
         t0 = time.perf_counter()
-        D = disparite_sgbm(imgL, imgR, demi=args.stereo == "sgbm_demi")
+        D = filtre_bords(disparite_sgbm(imgL, imgR, demi=args.stereo == "sgbm_demi"), args.sgbm_bord, args.sgbm_saut)
         Pd = points_denses(D, K, B, R, C, min(args.portee_dense, args.portee), vm.origin, vm.voxel_size,
                            min_pts=args.min_pts_dense)
         P_w = np.vstack([P_w, Pd]) if len(Pd) else P_w
@@ -128,7 +128,7 @@ def perceive_flot(frame, args, t, vio, use_true, vm=None):
     t0 = time.perf_counter()
     gL, gR = to_gray(imgL), to_gray(imgR)
     t1 = time.perf_counter()
-    D = disparite_sgbm(imgL, imgR, demi=args.stereo != "sgbm")
+    D = filtre_bords(disparite_sgbm(imgL, imgR, demi=args.stereo != "sgbm"), args.sgbm_bord, args.sgbm_saut)
     t2 = time.perf_counter()
     vio.front.disp = D
     vio.add_frame(frame.t, gL, gR)
@@ -266,6 +266,9 @@ def main():
     ap.add_argument("--grille", type=int, nargs=2, default=(12, 16))
     ap.add_argument("--zncc", type=float, default=0.8)
     ap.add_argument("--ratio", type=float, default=0.6)
+    ap.add_argument("--sgbm-bord", type=int, default=12,
+                    help="SGBM : invalide les pixels à moins de N px d'un saut de disparité (voxels fantômes) ; 0 = désactivé")
+    ap.add_argument("--sgbm-saut", type=float, default=0.10, help="saut = (max - min) > saut x max dans la fenêtre")
     ap.add_argument("--stereo", choices=("sgbm_demi", "sgbm", "coins"), default="sgbm_demi",
                     help="points de la carte : coins + SGBM demi-résolution (défaut), coins + SGBM pleine résolution, "
                          "ou coins seuls (version d'avant). La VIO utilise toujours les coins")
