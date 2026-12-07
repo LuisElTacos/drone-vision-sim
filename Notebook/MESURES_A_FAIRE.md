@@ -1,5 +1,7 @@
 # Mesures prévues pour le rapport (campagne X, à lancer plus tard, rien n'est lancé)
 
+**Fait le 2026-12-07 (campagne 9, intégrée au rapport).** Version retenue : G avec `--w 3` (nouveau défaut).
+
 Code : main 8cb2472 (G = réglages par défaut de `test_vslam.py`). Chaque version de la lignée se reproduit avec des
 options sur ce même code, ce qui évite de garder plusieurs copies.
 

@@ -145,7 +145,7 @@ def architecture():
 
     s.zone(565, 460, 450, 340, ORANGE, "Planification (vision/planner.py)")
     s.boite(800, 520, 196, 84, ["Classification", "occupé L > 1,2 ; libre L < −0,6", "gonflement 0,24 m ; r-unk 0,5 m"], ORANGE, taille=11.8)
-    s.boite(585, 520, 190, 84, ["A* pondéré (w = 2)", "26 voisins, recalculé", "à chaque image"], ORANGE, taille=12)
+    s.boite(585, 520, 190, 84, ["A* pondéré (w = 3)", "26 voisins, recalculé", "à chaque image"], ORANGE, taille=12)
     s.fleche([(1058, 562), (996, 562)])
     s.fleche([(800, 562), (775, 562)])
     s.losange(680, 668, 150, 60, ["Chemin ?"], ORANGE)

@@ -138,22 +138,23 @@ def stats_vio(runs, version):
             with open(ft, encoding="utf8") as fh:
                 t = list(csv.DictReader(fh, delimiter=";"))[1:]
             T = {k: float(np.median([float(x[k]) for x in t])) for k, _ in ETAPES + (("total_ms", ""),) if t and k in t[0]}
-        out[env].append(dict(rmse=100 * math.sqrt((e ** 2).mean()), derive=100 * e[-1] / max(L, 1e-6), L=L, T=T))
+        out[env].append(dict(nom=d, rmse=100 * math.sqrt((e ** 2).mean()), derive=100 * e[-1] / max(L, 1e-6), L=L, T=T))
     return out
 
 
-def fig_vio(st, sortie):
+def fig_vio(st, sortie, exclure_rmse=()):
     envs = [e for e in ENVS if st.get(e)]
     if not envs:
         return
     fig, axs = plt.subplots(1, 2, figsize=(8, 3.2))
     for ax, k, tit in ((axs[0], "rmse", "RMSE de position (cm)"), (axs[1], "derive", "erreur finale / distance parcourue (%)")):
-        data = [[x[k] for x in st[e]] for e in envs]
+        data = [[x[k] for x in st[e] if not (k == "rmse" and x["nom"] in exclure_rmse)] for e in envs]
         b = ax.boxplot(data, widths=0.5, patch_artist=True, showfliers=True)
         for p, e in zip(b["boxes"], envs):
             p.set_facecolor(COUL_ENV[e]); p.set_alpha(0.35)
-        ax.set_xticks(range(1, len(envs) + 1), [f"{NOM_ENV[e]}\n({len(st[e])} vols)" for e in envs])
-        ax.set_title(tit, fontsize=10)
+        ax.set_xticks(range(1, len(envs) + 1), [f"{NOM_ENV[e]}\n({len(dd)} vols)" for e, dd in zip(envs, data)])
+        n_ex = sum(x["nom"] in exclure_rmse for e in envs for x in st[e]) if k == "rmse" else 0
+        ax.set_title(tit + (f"\n({n_ex} vols aberrants retirés)" if n_ex else ""), fontsize=10)
     axs[1].set_yscale("log")
     axs[1].yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
     fig.tight_layout()
@@ -168,7 +169,7 @@ def fig_temps(st, sortie):
     fig, ax = plt.subplots(figsize=(6.5, 3.0))
     for i, e in enumerate(envs):
         g = 0.0
-        for (k, nom), c in zip(ETAPES, ("#1d4ed8", "#7c3aed", "#15803d", "#f59e0b", "#c2410c", "#9ca3af")):
+        for (k, nom), c in zip(ETAPES, ("#1d4ed8", "#db2777", "#15803d", "#f59e0b", "#c2410c", "#9ca3af")):
             v = float(np.median([x["T"].get(k, 0.0) for x in st[e]]))
             ax.barh(i, v, left=g, color=c, label=nom if i == 0 else None)
             g += v
@@ -190,6 +191,7 @@ def main():
     ap.add_argument("--ordre", nargs="+", default=None, help="versions dans l'ordre d'affichage (défaut : ordre de lecture)")
     ap.add_argument("--version-vio", default="G", help="version dont on trace l'erreur VIO et les temps")
     ap.add_argument("--sortie", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "figures"))
+    ap.add_argument("--exclure-rmse", nargs="*", default=[], help="dossiers de vols retirés du graphique de RMSE VIO (aberrants)")
     a = ap.parse_args()
     os.makedirs(a.sortie, exist_ok=True)
     vols = lire(a.resultats)
@@ -197,7 +199,7 @@ def main():
     lignes = fig_reussite(vols, ordre, a.sortie)
     fig_causes(vols, ordre, a.sortie)
     st = stats_vio(a.runs, a.version_vio)
-    fig_vio(st, a.sortie)
+    fig_vio(st, a.sortie, set(a.exclure_rmse))
     fig_temps(st, a.sortie)
     with open(os.path.join(a.sortie, "resume.md"), "w", encoding="utf8") as f:
         f.write("| version | env | réussis | IC 95 % |\n|---|---|---|---|\n")

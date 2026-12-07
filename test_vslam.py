@@ -399,7 +399,9 @@ def main():
                     help="L < -seuil_free = libre ; 0.6 avec val_free -0.4 : 2 rayons libres (2 images) pour dire libre")
     ap.add_argument("--seuil-occ", type=float, default=1.2,
                     help="L > seuil_occ = occupé ; 1.2 avec val_occ 0.85 : 2 impacts (2 images) pour dire occupé")
-    ap.add_argument("--w", type=float, default=2.0)
+    ap.add_argument("--w", type=float, default=3.0)
+    ap.add_argument("--astar-tous", type=int, default=1,
+                    help="classification + A* seulement toutes les N images traitées (chemin gardé entre-temps ; replanifie si pas de chemin)")
     ap.add_argument("--rayon-fenetre", type=float, default=8.0,
                     help="rayon (m) de la fenêtre autour du drone où classify calcule les distances ; 0 = toute la carte")
     ap.add_argument("--classify-classique", action=argparse.BooleanOptionalAction, default=True,
@@ -535,9 +537,11 @@ def main():
             t0 = time.perf_counter()
             vm.integrate(P_w, C, max_range=args.portee, max_par_frame=args.max_par_frame)
             t[5] = time.perf_counter() - t0
-            path_w, info = plan(vm, pos_e, goal_w, args)
-            libre, dist_obs, grid_f = info.get("libre"), info.get("dist"), info.get("grid")
-            t[6], t[7] = info["t_classify"], info["t_astar"]
+            if it % max(1, args.astar_tous) == 0 or path_w is None:
+                path_w, info = plan(vm, pos_e, goal_w, args)
+                libre, dist_obs, grid_f = info.get("libre"), info.get("dist"), info.get("grid")
+                t[6], t[7] = info["t_classify"], info["t_astar"]
+            # sinon (--astar-tous N) : on garde le chemin de la dernière planification
             times.append(t)
             extra.append(acc)
             acc = dict(follow=0.0, phys=0.0, video=0.0)
