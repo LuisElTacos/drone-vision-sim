@@ -293,7 +293,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--env", choices=sorted(sim.ENV_NAMES), default="foret")
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--img-par-s", type=float, default=15.0, help="images traitées par seconde simulée")
+    ap.add_argument("--img-par-s", type=float, default=6.0, help="images traitées par seconde simulée")
     ap.add_argument("--dt-phys", type=float, default=0.01, help="pas de commande et de l'IMU (s) ; MuJoCo sous-échantillonne à 2 ms")
     ap.add_argument("--fps", type=float, default=30.0, help="images par seconde de la vidéo")
     ap.add_argument("--duree", type=float, default=90.0, help="durée simulée max (s)")
