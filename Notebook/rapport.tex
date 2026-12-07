@@ -645,6 +645,8 @@ Le nombre de vols reste modeste au regard de la variabilité d'un vol à l'autre
 
 Les deux caméras ne voient que devant le drone : le plafond et le sol des poches des murs troués ne sont jamais observés, et face à un mur trop proche la paire ne mesure presque rien. Ajouter des caméras, notamment vers le haut et vers le bas, couvrirait ces zones, au prix d'un temps de calcul plus élevé : chaque caméra ajoute un rendu, un traitement d'image et une mise à jour de la carte, alors que la chaîne doit déjà tenir dans 167 ms par image.
 
+Une autre piste serait de remplacer certaines briques par des réseaux de neurones : la stéréo, le suivi de points, voire tout le passage des images à la commande, appris à partir de vols réussis. Dans notre simulateur, ces réseaux fonctionneraient sans doute bien, mais ce résultat voudrait dire peu de chose : nos environnements sont peu variés (trois types de scènes, des textures et des objets qui se répètent), et un réseau entraîné et évalué sur ces mêmes scènes pourrait en apprendre les particularités plutôt que la géométrie. Il faudrait des scènes beaucoup plus diverses, ou de vraies images, pour savoir s'il généralise. Nous avons surtout préféré construire une chaîne fondée sur les méthodes du cours, dont chaque étape se comprend et se mesure, plutôt qu'une boîte noire dont il serait difficile d'expliquer les erreurs.
+
 % MESURES DE CE SOIR (à compléter) : campagne de 50 vols par version et par environnement, voir Notebook/MESURES_A_FAIRE.md.
 % Figures à régénérer avec Notebook/graphiques_campagne.py : versions_murs.png (et version 3 environnements), causes_murs.png,
 % erreur_vio_vols.png, temps_calcul.png ; ajouter pose vraie contre VIO et flot contre coins. Mettre à jour les tableaux 4 et 5.
