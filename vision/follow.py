@@ -4,7 +4,8 @@ import numpy as np
 
 def follow(path_w, libre, dist, pos, yaw_deg, goal_w, v_max=4.5, lookahead=1.3, a_frein=3,
            v_up_max=4, k_yaw=5.0, yaw_rate_max=180.0, marge=0.8, d_secu=1.5, v_min=0.2, v_prox_min=0.3,
-           explore_rate=30.0, rayon="avant", grid=None, marge_front=1.0, a_lat=0.6, a_front=0.5, a_lat_max=0.0, yaw_cos2=False, courbure_lisse=False):
+           explore_rate=30.0, rayon="avant", grid=None, marge_front=1.0, a_lat=0.6, a_front=0.5, a_lat_max=0.0, yaw_cos2=False, courbure_lisse=False,
+           align_k=0.0, align_d=1.5, yaw_lent=0.0, yaw_v_ref=2.0):
     """Commande de suivi du chemin A* pour le contrôleur en cascade MuJoCo (appelée à chaque pas de physique).
 
     Entrées
@@ -103,7 +104,11 @@ def follow(path_w, libre, dist, pos, yaw_deg, goal_w, v_max=4.5, lookahead=1.3, 
     vel = v * dvec / L if L > 1e-6 else np.zeros(3)
     vel[1] = float(np.clip(vel[1], -v_up_max, v_up_max))
     c = max(math.cos(err), 0.0)
-    vel *= c * c if yaw_cos2 else c
+    if align_k > 0 and dist is not None:   # tourner d'abord, puis accélérer, d'autant plus strictement qu'un obstacle est proche
+        f = float(np.clip(1.0 - float(dist[i]) / align_d, 0.0, 1.0))      # 0 loin (> align_d), 1 collé
+        vel *= c ** (1.0 + align_k * f)
+    else:
+        vel *= c * c if yaw_cos2 else c
 
     # 6. repère drone
     fwd = np.array([math.cos(yaw), 0.0, math.sin(yaw)])
@@ -113,6 +118,10 @@ def follow(path_w, libre, dist, pos, yaw_deg, goal_w, v_max=4.5, lookahead=1.3, 
         d_front = distance_libre(grid, pos, fwd, portee)
         v_front = math.sqrt(2.0 * a_frein * max(d_front - marge_front, 0.0))
         cmd[0] = min(cmd[0], v_max - a_front * (v_max - v_front))
+    if yaw_lent > 0:   # lacet lent à basse vitesse (pivot sur place = flot énorme, la VIO décroche) : yaw_lent deg/s à
+        #                    l'arrêt, yaw_rate_max à partir de yaw_v_ref m/s commandés en horizontal
+        lim = yaw_lent + (yaw_rate_max - yaw_lent) * min(math.hypot(cmd[0], cmd[1]) / yaw_v_ref, 1.0)
+        yaw_rate = float(np.clip(yaw_rate, -lim, lim))
     return cmd, yaw_rate
 
 

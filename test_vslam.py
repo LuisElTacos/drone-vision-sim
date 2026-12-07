@@ -46,7 +46,10 @@ import matplotlib.pyplot as plt
 import scene as sim
 from test14 import make_hidden_context, match_along_rows
 from test18 import clearance_trees
-from vision.planner import classify, classify_fenetre, astar
+from vision.planner import classify, classify_fenetre, astar, biais_chemin
+
+_PREC = [None]   # chemin précédent (indices de grille) pour --hysteresis
+_PREC_REPLI = [False]   # --cible-repli : premier repli déjà tracé
 from test_full import PANEL_W, PANEL_H, TOP_W, TOP_H, camera_panel, put_lines
 from test_vol import TopViewAltitude, FOLLOW_DEF, CLASSIFY_DEF
 from vision.capture import StereoCapture
@@ -110,7 +113,7 @@ def perceive_vio(frame, args, t, vio, use_true, vm=None):
     P_w = P_w[ok]
     if args.stereo != "coins" and vm is not None:
         t0 = time.perf_counter()
-        D = filtre_bords(disparite_sgbm(imgL, imgR, demi=args.stereo == "sgbm_demi"), args.sgbm_bord, args.sgbm_saut)
+        D = filtre_bords(disparite_sgbm(imgL, imgR, demi=args.stereo == "sgbm_demi", ndisp=args.sgbm_ndisp), args.sgbm_bord, args.sgbm_saut)
         Pd = points_denses(D, K, B, R, C, min(args.portee_dense, args.portee), vm.origin, vm.voxel_size,
                            min_pts=args.min_pts_dense)
         P_w = np.vstack([P_w, Pd]) if len(Pd) else P_w
@@ -128,7 +131,7 @@ def perceive_flot(frame, args, t, vio, use_true, vm=None):
     t0 = time.perf_counter()
     gL, gR = to_gray(imgL), to_gray(imgR)
     t1 = time.perf_counter()
-    D = filtre_bords(disparite_sgbm(imgL, imgR, demi=args.stereo != "sgbm"), args.sgbm_bord, args.sgbm_saut)
+    D = filtre_bords(disparite_sgbm(imgL, imgR, demi=args.stereo != "sgbm", ndisp=args.sgbm_ndisp), args.sgbm_bord, args.sgbm_saut)
     t2 = time.perf_counter()
     vio.front.disp = D
     vio.add_frame(frame.t, gL, gR)
@@ -154,6 +157,33 @@ def make_klt(args):
     return klt_perso.KLT(max_res=args.klt_res)      # ref / perso : notre KLT (vision/klt.py)
 
 def plan(vm, C, goal_w, args):
+    """plan_marge, puis (--r-unk-repli) nouvel essai sans --r-unk si aucun chemin (porté de ~/np_murs/chb)."""
+    path, info = plan_marge(vm, C, goal_w, args)
+    if path is None and getattr(args, "r_unk_repli", False) and getattr(args, "r_unk", 0) > 0:
+        r0 = args.r_unk
+        args.r_unk = 0.0
+        try:
+            path, info2 = plan_marge(vm, C, goal_w, args)
+        finally:
+            args.r_unk = r0
+        info2["t_classify"] += info["t_classify"]
+        info2["t_astar"] += info["t_astar"]
+        info = info2
+    if path is None and getattr(args, "cible_repli", False):   # repli de cible : voxel libre atteignable le plus proche
+        r0 = args.r_unk
+        if getattr(args, "r_unk_repli", False):
+            args.r_unk = 0.0
+        try:
+            path, info2 = plan_marge(vm, C, goal_w, args, relax=True)
+        finally:
+            args.r_unk = r0
+        info2["t_classify"] += info["t_classify"]
+        info2["t_astar"] += info["t_astar"]
+        info = info2
+    return path, info
+
+
+def plan_marge(vm, C, goal_w, args, relax=False):
     """Copie de test18.plan, avec classify_fenetre (distances calculées dans une fenêtre de rayon
     --rayon-fenetre autour de la position estimée C). --rayon-fenetre 0 : fenêtre = toute la carte."""
     t0 = time.perf_counter()
@@ -175,12 +205,67 @@ def plan(vm, C, goal_w, args):
         j -= j_min
         return (int(np.clip(i, 0, nx - 1)), int(np.clip(j, 0, nj - 1)), int(np.clip(k, 0, nz - 1)))
 
+    if getattr(args, "r_unk", 0) > 0:   # inconnu collé à un obstacle (derrière un bord de fenêtre, dans une poche) : bloqué
+        Lu = vm.map[:, j_min:j_min + nj, :]
+        m_unk = (Lu <= args.seuil_occ) & (Lu >= -args.seuil_free) & (dist < args.r_unk)
+        if args.r_unk_portee > 0:   # seulement près du drone : loin, l'inconnu le long des murs reste franchissable
+            vs = vm.voxel_size
+            ci = np.array(vm.world_to_idx(np.asarray(C, float)), float)
+            ci[1] -= j_min
+            n = int(np.ceil(args.r_unk_portee / vs))
+            lo = np.maximum(ci.astype(int) - n, 0)
+            hi = np.minimum(ci.astype(int) + n + 1, np.array(m_unk.shape))
+            near = np.zeros_like(m_unk)
+            near[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]] = True
+            m_unk &= near
+        blocked |= m_unk
     s, g = to_grid(C), to_grid(goal_w)
     grid_follow = (blocked.copy(), j_min, vm)
     nb = (slice(max(s[0] - 1, 0), s[0] + 2), slice(max(s[1] - 1, 0), s[1] + 2), slice(max(s[2] - 1, 0), s[2] + 2))
     blocked[nb] &= (dist[nb] == 0)
-    blocked[g] = False
-    path = astar(blocked, cost_extra, s, g, vm.voxel_size, w=args.w)
+    cand = None
+    if getattr(args, "cible_repli", False) and (relax or blocked[g]):
+        # repli de cible : voxels non bloqués, à <= --cible-rayon de la cible, dans la composante connexe (26-voisins)
+        # du départ, triés par distance à la cible ; l'A* est tenté vers les 5 premiers
+        from scipy.ndimage import label as _label
+        lab, _ = _label(~blocked, structure=np.ones((3, 3, 3), bool))
+        cand = []
+        if lab[s] > 0:
+            n = int(np.ceil(args.cible_rayon / vm.voxel_size))
+            lo = [max(g[a] - n, 0) for a in range(3)]
+            hi = [min(g[a] + n + 1, blocked.shape[a]) for a in range(3)]
+            sub = lab[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]] == lab[s]
+            ii = np.argwhere(sub) + np.array(lo)
+            if len(ii):
+                dd = np.linalg.norm((ii - np.array(g)) * vm.voxel_size, axis=1)
+                ii, dd = ii[dd <= args.cible_rayon], dd[dd <= args.cible_rayon]
+                cand = [tuple(int(v) for v in x) for x in ii[np.argsort(dd)][:5]]
+    else:
+        blocked[g] = False
+    cost_vert = None
+    if args.k_unk_v is not None:   # monter / descendre vers un voxel pas franchement libre (inconnu ou peu vu) : coût en plus par m
+        Lc = vm.map[:, j_min:j_min + nj, :]
+        cost_vert = np.where((Lc <= args.seuil_occ) & (Lc >= -args.seuil_free), args.k_unk_v, 0.0)
+        if args.k_unk_v_portee > 0:   # seulement près du drone : la cible et les zones lointaines restent atteignables
+            n = int(np.ceil(args.k_unk_v_portee / vm.voxel_size))
+            loin = np.ones(cost_vert.shape, bool)
+            loin[max(s[0] - n, 0):s[0] + n + 1, :, max(s[2] - n, 0):s[2] + n + 1] = False
+            cost_vert[loin] = 0.0
+    prec = _PREC[0] if (_PREC[0] is not None and _PREC[0].max(axis=0).tolist() < list(blocked.shape)) else None
+    cout = biais_chemin(cost_extra, prec, args.hysteresis)
+    if cand is None:
+        path = astar(blocked, cout, s, g, vm.voxel_size, w=args.w, cost_vert=cost_vert)
+    else:
+        path = None
+        for g2 in cand:
+            path = astar(blocked, cout, s, g2, vm.voxel_size, w=args.w, cost_vert=cost_vert)
+            if path is not None:
+                if g2 != tuple(g) and not _PREC_REPLI[0]:   # trace (une fois par vol) du premier repli de cible
+                    _PREC_REPLI[0] = True
+                    print(f"  [cible-repli] voxel cible remplacé, à {vm.voxel_size * np.linalg.norm(np.subtract(g2, g)):.2f} m de la cible", flush=True)
+                g = g2
+                break
+    _PREC[0] = None if path is None else np.array(path)
     t2 = time.perf_counter()
     info = dict(t_classify=t1 - t0, t_astar=t2 - t1, n_blocked=int(blocked.sum()), start=s, goal=g,
                 shape=blocked.shape, grid=grid_follow)
@@ -211,9 +296,9 @@ def main():
     ap.add_argument("--img-par-s", type=float, default=15.0, help="images traitées par seconde simulée")
     ap.add_argument("--dt-phys", type=float, default=0.01, help="pas de commande et de l'IMU (s) ; MuJoCo sous-échantillonne à 2 ms")
     ap.add_argument("--fps", type=float, default=30.0, help="images par seconde de la vidéo")
-    ap.add_argument("--duree", type=float, default=60.0, help="durée simulée max (s)")
+    ap.add_argument("--duree", type=float, default=90.0, help="durée simulée max (s)")
     ap.add_argument("--max-contacts", type=int, default=5, help="arrêt après ce nombre de contacts")
-    ap.add_argument("--arret-immobile", type=float, default=2.0,
+    ap.add_argument("--arret-immobile", type=float, default=25.0,
                     help="arrêt si la vitesse reste sous --v-immobile pendant cette durée (s) ; 0 désactive")
     ap.add_argument("--v-immobile", type=float, default=0.05, help="seuil de vitesse considérée nulle (m/s)")
     # VIO
@@ -230,10 +315,10 @@ def main():
                     help="opencv (défaut) : cv2.cornerHarris ; ours : notre fonction de Harris (gaussiennes)")
     ap.add_argument("--klt-res", type=float, default=0.15, help="résidu KLT moyen max (gris dans [0, 1]) ; au-delà le point est perdu")
     ap.add_argument("--fenetre", type=int, default=15, help="nombre d'images clés de la fenêtre glissante")
-    ap.add_argument("--n-points", type=int, default=250, help="nombre de points suivis par la VIO")
+    ap.add_argument("--n-points", type=int, default=700, help="nombre de points suivis par la VIO")
     ap.add_argument("--dist-min", type=int, default=15, help="distance min entre points suivis (px)")
     ap.add_argument("--kf-parallaxe", type=float, default=50.0, help="parallaxe moyenne (px) déclenchant une image clé")
-    ap.add_argument("--vio-iters", type=int, default=5, help="itérations de Levenberg-Marquardt par image")
+    ap.add_argument("--vio-iters", type=int, default=10, help="itérations de Levenberg-Marquardt par image")
     ap.add_argument("--schur", choices=("dense", "creux"), default="creux",
                     help="complément de Schur du back-end VIO : dense (version d'origine) ou creux (numba, par couple image-point)")
     ap.add_argument("--normes", choices=("recalcul", "partage"), default="partage",
@@ -244,12 +329,12 @@ def main():
     ap.add_argument("--gyro-bruit", type=float, default=0.0, help="densité de bruit gyro (rad/s/sqrt(Hz)), 0 = parfait")
     ap.add_argument("--acc-bruit", type=float, default=0.0, help="densité de bruit accéléro (m/s²/sqrt(Hz)), 0 = parfait")
     # follow : None = valeur par défaut de vision/follow.py
-    ap.add_argument("--v-max", type=float, default=6.0)
+    ap.add_argument("--v-max", type=float, default=5.0)
     ap.add_argument("--lookahead", type=float, default=1.3)
     ap.add_argument("--a-frein", type=float, default=None)
     ap.add_argument("--v-min", type=float, default=None)
     ap.add_argument("--rayon-follow", choices=("avant", "vitesse", "aucun"), default=None, help="défaut : celui de follow")
-    ap.add_argument("--arret-sans-chemin", type=float, default=2.0,
+    ap.add_argument("--arret-sans-chemin", type=float, default=20.0,
                     help="arrêt 'pas de chemin' après cette durée (s simulées) sans chemin A* consécutif ; 0 = dès la première image sans chemin")
     ap.add_argument("--a-lat-max", type=float, default=4.0, help="accélération latérale max (m/s2) ; 0 = désactivé")
     ap.add_argument("--courbure-lisse", action=argparse.BooleanOptionalAction, default=True)
@@ -268,6 +353,8 @@ def main():
     ap.add_argument("--ratio", type=float, default=0.6)
     ap.add_argument("--sgbm-bord", type=int, default=12,
                     help="SGBM : invalide les pixels à moins de N px d'un saut de disparité (voxels fantômes) ; 0 = désactivé")
+    ap.add_argument("--sgbm-ndisp", type=int, default=256,
+                    help="disparités SGBM en px pleine résolution (profondeur min = f B / ndisp : 128 -> 0,79 m, 256 -> 0,40 m)")
     ap.add_argument("--sgbm-saut", type=float, default=0.10, help="saut = (max - min) > saut x max dans la fenêtre")
     ap.add_argument("--stereo", choices=("sgbm_demi", "sgbm", "coins"), default="sgbm_demi",
                     help="points de la carte : coins + SGBM demi-résolution (défaut), coins + SGBM pleine résolution, "
@@ -277,17 +364,37 @@ def main():
                          "de la carte), 8 avec --front coins (au-delà seuls les coins comptent : le bruit SGBM épaissit les surfaces lointaines)")
     ap.add_argument("--min-pts-dense", type=int, default=3,
                     help="pixels denses min (1 sur 2 en x et y) par voxel et par image pour garder le voxel")
-    ap.add_argument("--voxel", type=float, default=0.25)
+    ap.add_argument("--voxel", type=float, default=0.2)
     ap.add_argument("--max-par-frame", type=int, default=1)
-    ap.add_argument("--portee", type=float, default=15.0)
+    ap.add_argument("--portee", type=float, default=18.0)
     ap.add_argument("--marge-carte", type=float, default=16.0)
     ap.add_argument("--ymin", type=float, default=0.6)
     ap.add_argument("--ymax", type=float, default=4.4)
     ap.add_argument("--rayon", type=float, default=0.14)
-    ap.add_argument("--marge", type=float, default=0.3)
-    ap.add_argument("--k-unk", type=float, default=CLASSIFY_DEF["k_unk"])
+    ap.add_argument("--marge", type=float, default=0.1)
+    ap.add_argument("--k-unk", type=float, default=2.0)
+    ap.add_argument("--k-unk-v", type=float, default=10.0,
+                    help="coût en plus (par m) des arcs qui montent ou descendent vers un voxel pas franchement libre ; inf = interdits")
+    ap.add_argument("--k-unk-v-portee", type=float, default=3.0, help="--k-unk-v seulement à moins de ce rayon horizontal (m) du drone ; 0 = partout")
+    ap.add_argument("--align-k", type=float, default=8.0,
+                    help="tourner avant d'avancer près des obstacles : vitesse x cos(erreur de lacet)^(1 + k f), "
+                         "f = 1 - d/--align-d (0 loin, 1 collé) ; 0 = cos simple (comme avant)")
+    ap.add_argument("--align-d", type=float, default=3.0, help="distance (m) à un obstacle en dessous de laquelle --align-k agit")
+    ap.add_argument("--yaw-lent", type=float, default=45.0,
+                    help="vitesse de lacet max (deg/s) à l'arrêt ; monte linéairement jusqu'à yaw_rate_max à --yaw-v-ref ; 0 = non")
+    ap.add_argument("--yaw-v-ref", type=float, default=2.0, help="vitesse horizontale commandée (m/s) où le lacet n'est plus limité")
+    ap.add_argument("--r-unk", type=float, default=0.5,
+                    help="voxel inconnu à moins de cette distance (m) d'un voxel occupé = bloqué pour l'A* (0 = désactivé)")
+    ap.add_argument("--r-unk-portee", type=float, default=0.0,
+                    help="--r-unk appliqué seulement dans un cube de ce demi-côté (m) autour du drone (0 = partout)")
+    ap.add_argument("--r-unk-repli", action=argparse.BooleanOptionalAction, default=True, help="sans chemin : nouvel essai sans --r-unk")
+    ap.add_argument("--cible-repli", action=argparse.BooleanOptionalAction, default=True,
+                    help="cible bloquée ou sans chemin : viser le voxel libre atteignable le plus proche de la cible (<= --cible-rayon)")
+    ap.add_argument("--cible-rayon", type=float, default=1.0, help="rayon (m) du repli de cible")
+    ap.add_argument("--hysteresis", type=float, default=0.15,
+                    help="surcoût hors d'un couloir de ~0,8 m autour du chemin précédent (c17b869 : 0.15) ; 0 = non")
     ap.add_argument("--k-prox", type=float, default=8.0)
-    ap.add_argument("--d-secu", type=float, default=1.0)
+    ap.add_argument("--d-secu", type=float, default=1.5)
     ap.add_argument("--seuil-free", type=float, default=0.6,
                     help="L < -seuil_free = libre ; 0.6 avec val_free -0.4 : 2 rayons libres (2 images) pour dire libre")
     ap.add_argument("--seuil-occ", type=float, default=1.2,
@@ -295,7 +402,7 @@ def main():
     ap.add_argument("--w", type=float, default=2.0)
     ap.add_argument("--rayon-fenetre", type=float, default=8.0,
                     help="rayon (m) de la fenêtre autour du drone où classify calcule les distances ; 0 = toute la carte")
-    ap.add_argument("--classify-classique", action="store_true",
+    ap.add_argument("--classify-classique", action=argparse.BooleanOptionalAction, default=True,
                     help="utilise classify (distances sur toute la carte) au lieu de classify_fenetre")
     ap.add_argument("--save", default=None, help="dossier de sortie (défaut : sorties_test_vslam/<env>)")
     ap.add_argument("--no-video", action="store_true")
@@ -305,7 +412,9 @@ def main():
                                        a_frein=args.a_frein, v_min=args.v_min,
                                        a_lat=args.a_lat, a_front=args.a_front, marge_front=args.marge_front,
                                        a_lat_max=args.a_lat_max or None, k_yaw=args.k_yaw, yaw_cos2=args.yaw_cos2 or None,
-                                       courbure_lisse=args.courbure_lisse or None).items() if v is not None}
+                                       courbure_lisse=args.courbure_lisse or None,
+                                       align_k=args.align_k or None, align_d=args.align_d,
+                                       yaw_lent=args.yaw_lent or None, yaw_v_ref=args.yaw_v_ref).items() if v is not None}
     if args.rayon_follow is not None:
         follow_kw["rayon"] = None if args.rayon_follow == "aucun" else args.rayon_follow
     follow_eff = {**FOLLOW_DEF, **follow_kw}
