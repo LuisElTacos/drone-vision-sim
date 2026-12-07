@@ -320,9 +320,33 @@ La précision est comparée sur les mêmes pixels, ceux où les trois méthodes 
 
 Cette couverture a un prix. Employé seul jusqu'à 15 m, sans filtre de bords, SGBM créait de 32 à 43 % de voxels occupés à tort ; c'est ce qui avait motivé, dans la version à coins, une carte mixte (SGBM jusqu'à 8 m, coins au-delà), qui ramenait ce taux entre 9 et 15 % et la part des voxels d'objets fins crus libres à 0,7 % en forêt et 1,1 % en ville, contre 8,9 % et 3,8 % avec les coins seuls. Dans la version finale, les coins ont disparu : SGBM remplit seule la carte jusqu'à 18 m, et ce sont le filtre de bords, le minimum de 3 pixels par voxel et les deux impacts exigés pour déclarer un voxel occupé qui limitent les fantômes. Ils n'ont pas disparu pour autant : sur quatre vols des murs troués examinés en détail, 27 à 37 % des voxels occupés sont à plus de 30 cm de la vraie surface (section IV.6).
 
+Pour vérifier ce choix dans les conditions du vol, nous avons repris 10 images par environnement, prises pendant un vol de la version finale à plus de 1 m/s (graine 0, rendu dégradé actif), et appliqué les deux stéréos aux mêmes images (tableau 3). On compte cette fois tout ce qui entrerait dans la carte, c'est-à-dire les pixels estimés à moins de 18 m, et non plus seulement les pixels communs aux méthodes.
+
+<div class="tab" markdown="1">
+
+| | Murs | Forêt | Ville |
+|---|---|---|---|
+| Pixels mesurés, SGBM filtrée | 46 % | 25 % | 46 % |
+| Pixels mesurés, SGBM sans filtre | 84 % | 87 % | 89 % |
+| Pixels mesurés, Harris | 0,2 % | 0,2 % | 0,3 % |
+| Erreur supérieure à 10 %, SGBM filtrée | 1,7 % | 5,9 % | 2,5 % |
+| Erreur supérieure à 10 %, SGBM sans filtre | 4,4 % | 26,9 % | 12,2 % |
+| Erreur supérieure à 10 %, Harris | 3,4 % | 22,5 % | 10,5 % |
+| Trop proches, SGBM filtrée | 0,9 % | 5,5 % | 2,2 % |
+| Trop proches, SGBM sans filtre | 1,9 % | 17,5 % | 8,6 % |
+| Trop proches, Harris | 2,6 % | 17,4 % | 9,0 % |
+| Temps par image, SGBM filtrée (ms) | 33 | 31 | 32 |
+| Temps par image, SGBM sans filtre (ms) | 18 | 19 | 19 |
+| Temps par image, Harris (ms) | 54 | 51 | 53 |
+
+<p class="legende">Tableau 3. Stéréo sur 10 images prises en vol par environnement, comparée au z-buffer. Pixels mesurés : part des pixels à moins de 18 m qui reçoivent une profondeur ; les erreurs portent sur les pixels estimés à moins de 18 m ; un point est trop proche s'il est placé à moins de 90 % de sa vraie distance. Harris : 3000 coins au plus, appariement ZNCC (III.1). Temps mesurés sur un PC, un calcul à la fois.</p>
+</div>
+
+Sur ces images de vol, les coins ne sont pas plus fiables que SGBM : en forêt et en ville, ils placent autant de points trop près que SGBM sans filtre, probablement sur les silhouettes des troncs et des façades, où la fenêtre de corrélation mélange l'avant-plan et le fond. Le filtre de bords divise ces fantômes par deux à quatre et ramène les grosses erreurs sous 6 %, au prix d'environ la moitié des pixels mesurés (les trois quarts en forêt, où les bords sont partout). SGBM filtrée est la meilleure des trois options dans les trois environnements.
+
 ### IV.3. Navigation
 
-Le tableau 3 et la figure 8 retracent la lignée des versions du planificateur. Chaque version ajoute une règle à la précédente et a été évaluée sur les murs troués, où se concentraient les échecs.
+Le tableau 4 et la figure 8 retracent la lignée des versions du planificateur. Chaque version ajoute une règle à la précédente et a été évaluée sur les murs troués, où se concentraient les échecs.
 
 <div class="tab" markdown="1">
 
@@ -334,7 +358,7 @@ Le tableau 3 et la figure 8 retracent la lignée des versions du planificateur. 
 | F | + coût 10 pour monter ou descendre vers l'inconnu, à moins de 3 m | 32/40 | 20/20 | 19/20 |
 | **G** | + repli de cible (voxel libre à moins de 1 m) | **34/40** | | |
 
-<p class="legende">Tableau 3. Vols réussis par version. G a été mesuré trois fois sur les mêmes 40 graines des murs : 34, 34 et 34. Case vide : non mesuré.</p>
+<p class="legende">Tableau 4. Vols réussis par version. G a été mesuré trois fois sur les mêmes 40 graines des murs : 34, 34 et 34. Case vide : non mesuré.</p>
 </div>
 
 <figure><img src="figures/versions_murs.png" style="width:70%"><figcaption>Figure 8. Taux de réussite dans les murs troués selon la version, avec l'intervalle de confiance de Wilson à 95 %.</figcaption></figure>
@@ -349,7 +373,7 @@ Les six échecs restants de G sont des immobilisations ou des vols trop longs, s
 
 ### IV.4. Localisation
 
-Le passage du KLT à DIS a d'abord été évalué sur 5 vols par environnement (graines 0 à 4) : en forêt, 5 vols réussis sur 5 au lieu de 3, et une erreur médiane de 50 cm au lieu de 84 ; dans les murs, 20 cm au lieu de 33. Le tableau 4 donne l'erreur de la VIO finale sur les campagnes.
+Le passage du KLT à DIS a d'abord été évalué sur 5 vols par environnement (graines 0 à 4) : en forêt, 5 vols réussis sur 5 au lieu de 3, et une erreur médiane de 50 cm au lieu de 84 ; dans les murs, 20 cm au lieu de 33. Le tableau 5 donne l'erreur de la VIO finale sur les campagnes.
 
 <div class="tab" markdown="1">
 
@@ -360,7 +384,7 @@ Le passage du KLT à DIS a d'abord été évalué sur 5 vols par environnement (
 | Murs (F) | 40 | 67 m | 18 cm | 0,4 % (max 3,6 %) |
 | Murs (G) | 80 | 68 m | 20 à 22 cm | 0,5 % (max 25 %) |
 
-<p class="legende">Tableau 4. Erreur de la VIO utilisée pour voler (médianes sur les vols).</p>
+<p class="legende">Tableau 5. Erreur de la VIO utilisée pour voler (médianes sur les vols).</p>
 </div>
 
 <figure><img src="figures/erreur_vio_vols.png" style="width:85%"><figcaption>Figure 11. Distribution de l'erreur de la VIO par environnement (version F).</figcaption></figure>
@@ -376,7 +400,7 @@ Le budget visé est de 6 images par seconde, soit 167 ms par image hors rendu. L
 
 ### IV.6. Limites
 
-Le nombre de vols reste modeste au regard de la variabilité d'un vol à l'autre, et les versions du tableau 3 n'ont pas toutes été mesurées dans les trois environnements. La carte garde des voxels fantômes : sur quatre vols des murs examinés en détail, 27 à 37 % des voxels occupés étaient à plus de 30 cm de la vraie surface, surtout en hauteur, et ils peuvent fermer une ouverture réelle. Un voxel touché n'étant jamais effacé, ces erreurs s'accumulent ; une variante qui les efface par les rayons libres (trois rayons suffisent) a nettement dégradé les résultats (12 vols réussis sur 40, combinée à une portée de 15 m, qui seule ne change rien). Le point de départ est connu, les biais de l'IMU sont nuls, les caméras parfaitement calibrées et le contrôleur de vol utilise l'état vrai, ce qui est plus favorable que la réalité.
+Le nombre de vols reste modeste au regard de la variabilité d'un vol à l'autre, et les versions du tableau 4 n'ont pas toutes été mesurées dans les trois environnements. La carte garde des voxels fantômes : sur quatre vols des murs examinés en détail, 27 à 37 % des voxels occupés étaient à plus de 30 cm de la vraie surface, surtout en hauteur, et ils peuvent fermer une ouverture réelle. Un voxel touché n'étant jamais effacé, ces erreurs s'accumulent ; une variante qui les efface par les rayons libres (trois rayons suffisent) a nettement dégradé les résultats (12 vols réussis sur 40, combinée à une portée de 15 m, qui seule ne change rien). Le point de départ est connu, les biais de l'IMU sont nuls, les caméras parfaitement calibrées et le contrôleur de vol utilise l'état vrai, ce qui est plus favorable que la réalité.
 
 ## V. Pour aller plus loin
 
@@ -384,7 +408,7 @@ Les deux caméras ne voient que devant le drone : le plafond et le sol des poche
 
 <!-- MESURES DE CE SOIR (à compléter) : campagne de 50 vols par version et par environnement, voir Notebook/MESURES_A_FAIRE.md.
 Figures à régénérer avec Notebook/graphiques_campagne.py : versions_murs.png (et version 3 environnements), causes_murs.png,
-erreur_vio_vols.png, temps_calcul.png ; ajouter pose vraie contre VIO et flot contre coins. Mettre à jour les tableaux 3 et 4. -->
+erreur_vio_vols.png, temps_calcul.png ; ajouter pose vraie contre VIO et flot contre coins. Mettre à jour les tableaux 4 et 5. -->
 """
 
 # %% [markdown]
