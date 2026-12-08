@@ -18,7 +18,7 @@ import mujoco
 import numpy as np
 from numba import njit
 
-from collision import Box, Ground, Sphere, VerticalCylinder
+from dynamique.collision import Box, Ground, Sphere, VerticalCylinder
 
 G = 9.81
 MASS = 0.377               # masse de l'Avata 2 (kg)

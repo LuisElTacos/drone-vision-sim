@@ -1,8 +1,8 @@
 # drone-vision-sim
 
-Simulation de drone en Python (moderngl) pour le projet du cours CSC_51073 *Analyse d'Image et Vision par Ordinateur* (IP Paris). Le drone porte deux caméras frontales (stéréo) et doit percevoir les obstacles et les ouvertures avec des méthodes du cours (coins de Harris, géométrie épipolaire, RANSAC, triangulation) pour rejoindre une cible.
+Simulation de drone en Python (moderngl + MuJoCo) pour le projet du cours CSC_51073 *Analyse d'Image et Vision par Ordinateur* (IP Paris). Le drone porte deux caméras frontales (stéréo) et un IMU simulé. Il estime sa pose par VIO, construit une carte de voxels par stéréo dense et rejoint une cible en planifiant avec A*.
 
-Détails des choix, de l'avancement et des prochaines étapes : [PROJET.md](PROJET.md).
+Rapport : [Notebook/rapport.pdf](Notebook/rapport.pdf). Historique des choix : [PROJET.md](PROJET.md).
 
 ## Installation
 
@@ -10,24 +10,48 @@ Détails des choix, de l'avancement et des prochaines étapes : [PROJET.md](PROJ
 pip install -r requirements.txt
 ```
 
-Le modèle du drone (`Assets/models/DJI_Avata2_Sketchfab.glb`, DJI Avata 2 issu de Sketchfab) et le pin de la forêt (`Assets/models/pine/`) sont inclus dans le dépôt.
+Testé avec Python 3.12 (Anaconda). Les modèles 3D nécessaires (drone, pin, ville) sont dans `Assets/`.
 
-## Lancer
+Toutes les commandes se lancent depuis la racine du dépôt.
+
+## Vol autonome : `voler.py`
 
 ```bash
-python scene.py
+python voler.py                          # forêt, graine 0, réglages par défaut (version finale)
+python voler.py --env murs --seed 3
+python voler.py --env ville --seed 0
+python voler.py --pose vraie             # vole avec la pose vraie (MuJoCo) ; la VIO tourne en observateur
+python voler.py --no-video --duree 60    # sans vidéo (plus rapide), 60 s simulées au plus
 ```
 
-Options : `--env murs|foret|batiment|vide` choisit l'environnement de départ (par défaut `murs`), `--seed N` fixe la graine des murs troués et de la forêt.
+Options principales :
 
-## Environnements
+| Option | Défaut | Rôle |
+|---|---|---|
+| `--env murs\|foret\|ville\|batiment\|vide` | `foret` | environnement (`batiment` et `vide` n'ont pas de cible) |
+| `--seed N` | 0 | graine de l'environnement et du bruit IMU |
+| `--pose vio\|vraie` | `vio` | pose utilisée pour la carte et la commande |
+| `--front flot\|coins` | `flot` | front-end VIO : flot DIS + SGBM, ou ancienne version Harris + KLT + ZNCC |
+| `--img-par-s` | 6 | images traitées par seconde simulée |
+| `--duree` | 90 | durée simulée max (s) |
+| `--no-video` | non | ne pas écrire la vidéo |
+| `--save DIR` | `sorties/vol/<env>/` | dossier de sortie |
 
-- **Murs troués** (`walls_env.py`) : murs successifs (une texture différente par mur : enduit, bois, tôle, pierre, parpaings) percés de passages, de culs-de-sac (poches fermées) et d'ouvertures trop étroites. Un chemin vers la cible (sphère verte) est garanti, un plafond invisible empêche de passer par-dessus. Généré à partir d'une graine ; vérité terrain des ouvertures via `get_openings()`. Bouton « Nouveaux murs » dans le panneau.
-- **Forêt** (`forest_env.py`) : forêt dense de pins à tronc droit (environ 165 pins de 11 à 14 m sur 50 × 50 m, aiguilles à partir de 22 % de la hauteur) sur un sol procédural, dessinée en instanciation. Le pin est le modèle « fir_spruce » téléchargé, préparé par `tools/prepare_pine.py` (Blender en ligne de commande : objet des branches supprimé, il reste le fût et les cartes d'aiguilles) dans `Assets/models/pine/`. Collisions : cylindre par tronc, deux cylindres pour le feuillage. Bouton « Nouvelle forêt » dans le panneau.
-- **Bâtiment** (`building.py`) : bâtiment industriel procédural pour le vol intérieur.
-- **Vide** : sol seul.
+La liste complète est donnée par `python voler.py --help`. Les valeurs par défaut sont celles de la version finale du rapport.
 
-## Commandes
+Variables d'environnement : `REALISME` (`tout` ajoute la distorsion, `aucun` désactive le rendu réaliste ; par défaut tout sauf la distorsion), `MIX_PRIO=0` (mélangeur moteurs sans désaturation : le lacet ne cède plus la place à la poussée), `SGBM_PAD=0` (désactive le remplissage à gauche de la SGBM).
+
+Sorties dans `sorties/vol/<env>/` : `vol.mp4` (caméra, vue de suivi, vue de dessus de la carte), `vslam.csv` (pose vraie et estimée à chaque image traitée), `vol.csv`, `temps.csv`, `recap_temps.txt`, `erreur_vio.png`.
+
+Sans écran (serveur Linux) : `xvfb-run -a python voler.py ...`.
+
+## Pilotage manuel : `scripts/pilotage_manuel.py`
+
+```bash
+python scripts/pilotage_manuel.py --env murs --seed 0
+```
+
+Options : `--env`, `--seed`, `--realisme`.
 
 | Touche | Action |
 |---|---|
@@ -38,18 +62,39 @@ Options : `--env murs|foret|batiment|vide` choisit l'environnement de départ (p
 | Échap | libérer la souris, puis quitter |
 | Tab | caméra de suivi |
 
-Le panneau de gauche permet de choisir les vues (caméra gauche, caméra droite, caméra fixe, suivi), de régler le vol et d'afficher ou non le bâtiment procédural.
+Une manette est aussi prise en charge. Le panneau de gauche permet de choisir les vues, de régler le vol et de changer d'environnement.
 
-## Fichiers
+## Organisation
 
-| Fichier | Rôle |
-|---|---|
-| `scene.py` | point d'entrée : scène, drone, caméras, boucle principale |
-| `building.py` | bâtiment procédural et ses collisions |
-| `walls_env.py` | environnement « murs troués » |
-| `forest_env.py` | environnement « forêt » (rendu instancié) |
-| `collision.py` | formes de collision des environnements (converties pour MuJoCo) |
-| `mujoco_flight.py` | dynamique de vol par MuJoCo : quadrotor, contrôleur en cascade |
-| `gltf_loader.py` | chargeur GLB |
-| `ui_panel.py` | panneau latéral ImGui |
-| `Docs/Approche_vision_drone.md` | approche vision détaillée |
+```
+voler.py                     script de lancement du vol autonome
+scripts/
+  pilotage_manuel.py         vol manuel dans la scène 3D
+environments/
+  murs/walls_env.py          murs troués (passages, culs-de-sac)
+  foret/forest_env.py        forêt de pins ; prepare_pine.py prépare le modèle (Blender)
+  ville/city_env.py          quartier de ville (jeu de test, jamais utilisé pour régler)
+  batiment/building.py       bâtiment industriel procédural (matériaux partagés avec les murs)
+graphics/
+  scene.py                   scène, drone, caméras
+  capture.py                 capture stéréo hors écran (images, profondeur, poses)
+  realisme.py                rendu réaliste : ombres, SSAO, bruit, flou, exposition, distorsion, JPEG
+  contexte.py                contexte OpenGL caché
+  affichage.py               vidéo de vol : vue de dessus, panneau caméra, texte
+  gltf_loader.py, ui_panel.py
+dynamique/
+  mujoco_flight.py           dynamique de vol MuJoCo et contrôleur en cascade
+  collision.py               formes de collision des environnements
+vision/
+  flot.py                    front-end VIO par flot DIS (défaut)
+  vslam.py                   VIO : front-end coins + KLT, fenêtre glissante (Levenberg-Marquardt + Schur)
+  imu.py                     IMU simulé et préintégration
+  stereo_dense.py            disparité SGBM et filtre des bords
+  corners.py, klt.py, matching.py, triangulation.py
+  voxels.py                  carte de voxels
+  planner.py                 classification des voxels et A*
+  follow.py                  suivi du chemin
+Assets/                      modèles 3D
+Notebook/                    rapport (Pres.ipynb, pres.py, rapport.tex) et figures
+Docs/                        approche vision détaillée
+```

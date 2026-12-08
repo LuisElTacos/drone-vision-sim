@@ -13,7 +13,7 @@ textures réduites : écorce 8K -> 2048, feuillage (preview 360 px avec alpha) c
 
 Sortie : Assets/models/pine/pine.npz, bark.jpg, needles.png
 
-Usage : python tools/prepare_pine.py <dossier dézippé> [chemin de blender.exe]
+Usage : python environments/foret/prepare_pine.py <dossier dézippé> [chemin de blender.exe]
 """
 
 import os
@@ -23,10 +23,10 @@ import tempfile
 
 import numpy as np
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 
-from gltf_loader import load_glb  # noqa: E402
+from graphics.gltf_loader import load_glb  # noqa: E402
 
 DEFAULT_BLENDER = r"C:\Program Files\Blender Foundation\Blender 4.5\blender.exe"
 DROP_OBJECTS = ("st.001",)  # objets « branches » à supprimer

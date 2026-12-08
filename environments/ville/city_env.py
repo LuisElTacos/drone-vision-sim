@@ -27,11 +27,11 @@ from collections import deque
 import moderngl
 import numpy as np
 
-from collision import Box
-from realisme import inject_shadow
+from dynamique.collision import Box
+from graphics.realisme import inject_shadow
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-CITY_DIR = os.path.join(HERE, "Assets", "ville")
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # racine du dépôt
+CITY_DIR = os.path.join(ROOT, "Assets", "ville")
 CITY_GLB = os.path.join(CITY_DIR, "source", "Untitled.glb")
 CACHE_PATH = os.path.join(CITY_DIR, "ville_collision.npz")
 
@@ -110,7 +110,7 @@ def _load_city_glb(path):
     """
     import io
     from PIL import Image
-    import gltf_loader as gl
+    import graphics.gltf_loader as gl
 
     gltf, binary = gl._read_glb(path)
     groups = {}
@@ -432,8 +432,8 @@ class CityEnv:
                  ((cx, H / 2.0, lo[2] - T / 2.0), (hx, H / 2.0, T / 2.0)),
                  ((cx, H / 2.0, hi[2] + T / 2.0), (hx, H / 2.0, T / 2.0))]
         # textures procédurales des murs troués (building.py), une par côté, deux voisins jamais identiques
-        from building import _building_program, add_box_geometry
-        from walls_env import WALL_MATERIALS
+        from environments.batiment.building import _building_program, add_box_geometry
+        from environments.murs.walls_env import WALL_MATERIALS
         mats = list(WALL_MATERIALS)
         random.Random(self.seed + 1000).shuffle(mats)
         verts, idx = [], []

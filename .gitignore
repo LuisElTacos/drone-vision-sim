@@ -21,3 +21,6 @@ Assets/models/*
 Assets/ville/*
 !Assets/ville/source/
 !Assets/ville/ville_collision.npz
+
+# Sorties des vols (voler.py)
+sorties/

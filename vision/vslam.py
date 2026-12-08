@@ -7,7 +7,7 @@ import time
 import cv2
 import numpy as np
 from vision.corners import harris_function, detect_corners
-from vision.klt import KLT
+from vision.klt import KLTCV
 from vision.matching import _match_corners, _window_norms
 from vision.imu import Preintegration, so3_exp, skew, orthonormalize
 from scipy.optimize import least_squares
@@ -329,7 +329,7 @@ class FrontEnd:
     ):
         self.K, self.Kinv = K, np.linalg.inv(K)
         self.n_max, self.min_dist = n_max, min_dist
-        self.klt = klt or KLT()
+        self.klt = klt or KLTCV()
         self.zncc, self.ratio, self.d_max = zncc, ratio, d_max
         self.harris_seuil, self.grille = harris_seuil, grille
         self.ransac = ransac

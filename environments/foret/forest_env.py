@@ -1,7 +1,7 @@
 """Environnement « forêt » : forêt dense de pins à tronc droit, dessinée en instanciation
 (un seul appel de rendu par modèle).
 
-- Arbres : pin « fir_spruce » téléchargé, préparé par tools/prepare_pine.py (objet des
+- Arbres : pin « fir_spruce » téléchargé, préparé par environments/foret/prepare_pine.py (objet des
   branches supprimé, il reste le fût et les cartes d'aiguilles, qui commencent vers 22 %
   de la hauteur), répartis aléatoirement avec une distance minimale entre troncs.
 - Sol forestier procédural (terre et mousse), sans autre décor.
@@ -19,11 +19,11 @@ import random
 import moderngl
 import numpy as np
 
-from collision import VerticalCylinder
-from realisme import inject_shadow
+from dynamique.collision import VerticalCylinder
+from graphics.realisme import inject_shadow
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-PINE_DIR = os.path.join(HERE, "Assets", "models", "pine")
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # racine du dépôt
+PINE_DIR = os.path.join(ROOT, "Assets", "models", "pine")
 
 FOREST_VERTEX_SHADER = """
 #version 330
@@ -101,7 +101,7 @@ void main() {
 """
 FOREST_FRAGMENT_SHADER = inject_shadow(FOREST_FRAGMENT_SHADER)
 
-# Pin normalisé à une hauteur de 1 (voir tools/prepare_pine.py) : échelle = hauteur en mètres
+# Pin normalisé à une hauteur de 1 (voir environments/foret/prepare_pine.py) : échelle = hauteur en mètres
 PINE_SCALE = (11.0, 14.0)        # hauteur des pins (m)
 PINE_TRUNK_RADIUS = 0.016        # rayon du fût vers 15 % de la hauteur (au-dessus de l'évasement)
 PINE_HEIGHT = 1.0

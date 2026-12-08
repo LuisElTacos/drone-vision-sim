@@ -17,9 +17,9 @@ terrain des ouvertures est disponible via get_openings().
 
 import random
 
-from building import (MAT_CONCRETE, MAT_METAL_SHEET, MAT_PLASTER, MAT_STONE, MAT_WOOD,
+from environments.batiment.building import (MAT_CONCRETE, MAT_METAL_SHEET, MAT_PLASTER, MAT_STONE, MAT_WOOD,
                       ProceduralBuilding, WallOpeningSpec)
-from collision import Box
+from dynamique.collision import Box
 
 
 # Textures tirées pour les murs successifs (deux murs voisins n'ont jamais la même)

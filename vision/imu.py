@@ -14,7 +14,7 @@ prévus mais à 0 par défaut (IMU parfait).
 
 import numpy as np
 
-from mujoco_flight import G
+from dynamique.mujoco_flight import G
 from numba import njit
 
 G_W = np.array([0.0, -G, 0.0])

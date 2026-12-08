@@ -16,8 +16,8 @@ assurant une détection de collision 100 % exacte et sans aucun polygone invisib
 """
 
 import numpy as np
-from collision import Box
-from realisme import inject_shadow
+from dynamique.collision import Box
+from graphics.realisme import inject_shadow
 
 # ---------------------------------------------------------------------------
 # Identifiants de matériaux pour le shader procédural

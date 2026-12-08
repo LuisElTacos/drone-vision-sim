@@ -1,8 +1,8 @@
-"""test_vslam.py : test de vol global (comme test_vol.py) où la pose vient d'une VIO style VINS-Fusion.
+"""voler.py : script de lancement du vol autonome, la pose vient d'une VIO style VINS-Fusion.
 
-Différence avec test_vol.py : le drone ne connaît plus sa pose vraie. À chaque image traitée,
+Le drone ne connaît pas sa pose vraie. À chaque image traitée,
 vision/vslam.py (suivi KLT, stéréo, préintégration IMU, fenêtre glissante) estime la pose ; entre
-deux images, l'IMU simulé (vision/imu.py, parfait par défaut) propage l'état à chaque pas de
+deux images, l'IMU simulé (vision/imu.py, bruit blanc relatif 5 % par défaut, --bruit-imu) propage l'état à chaque pas de
 commande. Cette pose estimée sert partout : triangulation -> carte de voxels, départ de l'A*,
 suivi du chemin (follow). La pose vraie (MuJoCo) ne sert qu'à initialiser la VIO et à mesurer son
 erreur (--pose vraie : la VIO tourne mais le drone vole avec la pose vraie, pour comparer).
@@ -13,20 +13,19 @@ par le gyro, points à fort gradient, disparité lue dans la SGBM ; optimisation
 Ancienne chaîne (--front coins) : capture -> coins (Harris) -> VIO (KLT + stéréo ZNCC + optimisation) -> appariement
 -> triangulation (pose VIO) [+ SGBM demi jusqu'à 8 m] -> voxels -> classify -> A*.
 
-Sorties (dossier --save, par défaut sorties_test_vslam/<env>/ à côté du script) :
-  test_vslam.mp4  comme test_vol.mp4, avec la trajectoire estimée (violet) et l'erreur de la VIO
+Sorties (dossier --save, par défaut sorties/vol/<env>/ à côté du script) :
+  vol.mp4         caméra, suivi, vue de dessus, avec la trajectoire estimée (violet) et l'erreur de la VIO
   temps.csv       temps de chaque étape par image traitée (ms)
   vol.csv         état vrai et estimé du drone à chaque image vidéo
   vslam.csv       par image traitée : pose vraie, pose estimée, erreurs, points suivis, image clé
   erreur_vio.png  erreur de position et de lacet au cours du vol
   recap_temps.txt récap des temps
 
-    python test_vslam.py                                 # forêt, graine 0
-    python test_vslam.py --env murs --duree 90
-    python test_vslam.py --klt perso                     # ton KLT (vision/klt.py) au lieu du corrigé (klt_ref.py)
-    python test_vslam.py --pose vraie                    # vol avec la pose vraie, VIO en observateur
-    python test_vslam.py --front coins                   # ancienne VIO (Harris + KLT + ZNCC), carte coins + SGBM demi
-    python test_vslam.py --front coins --stereo coins    # carte avec les coins seuls (avant la stéréo dense)
+    python voler.py                                 # forêt, graine 0
+    python voler.py --env murs --duree 90
+    python voler.py --pose vraie                    # vol avec la pose vraie, VIO en observateur
+    python voler.py --front coins                   # ancienne VIO (Harris + KLT + ZNCC), carte coins + SGBM demi
+    python voler.py --front coins --stereo coins    # carte avec les coins seuls (avant la stéréo dense)
 """
 
 import argparse
@@ -43,32 +42,51 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-import scene as sim
-from test14 import make_hidden_context, match_along_rows
-from test18 import clearance_trees
+import graphics.scene as sim
+from dynamique.collision import VerticalCylinder
+from graphics.contexte import make_hidden_context
+from vision.matching import match_along_rows
 from vision.planner import classify, classify_fenetre, astar, biais_chemin
 
 _PREC = [None]   # chemin précédent (indices de grille) pour --hysteresis
 _PREC_REPLI = [False]   # --cible-repli : premier repli déjà tracé
-from test_full import PANEL_W, PANEL_H, TOP_W, TOP_H, camera_panel, put_lines
-from test_vol import TopViewAltitude, FOLLOW_DEF, CLASSIFY_DEF
-from vision.capture import StereoCapture
+from graphics.affichage import PANEL_W, PANEL_H, TOP_W, TOP_H, camera_panel, put_lines
+from graphics.affichage import TopViewAltitude, FOLLOW_DEF, CLASSIFY_DEF
+from graphics.capture import StereoCapture
 from vision.corners import harris_function, detect_corners
 from vision.follow import follow
 from vision.imu import SimIMU, so3_log
-from vision import klt as klt_perso
+from vision.klt import KLTCV
 from vision.matching import to_gray
 from vision.triangulation import triangulate
 from vision.voxels import VoxelMap
 from vision.vslam import FrontEnd, VIO
 from vision.flot import FrontEndFlot
-from stereo_dense import disparite_sgbm, filtre_bords, points_denses
+from vision.stereo_dense import disparite_sgbm, filtre_bords, points_denses
 
 STEPS = ("capture", "coins", "VIO", "appariement", "triangulation", "voxels", "classify", "A*", "dense")
 
 
+def clearance_trees(scene, pos):
+    """Distance horizontale du drone au bord de l'arbre le plus proche (m), vérité terrain : cylindres de
+    collision (tronc + tranches d'aiguilles PINE_FOLIAGE) qui couvrent l'altitude du drone."""
+    forest = scene.forest
+    if forest is None or not forest.colliders:
+        return np.inf
+    cache = getattr(forest, "_clearance_cyl", None)
+    if cache is None:
+        cyl = [c for c in forest.colliders if isinstance(c, VerticalCylinder)]
+        cache = forest._clearance_cyl = (np.array([c.center_xz for c in cyl]), np.array([c.radius for c in cyl]),
+                                         np.array([c.y_min for c in cyl]), np.array([c.y_max for c in cyl]))
+    c, r, y0, y1 = cache
+    m = (y0 <= pos[1]) & (pos[1] <= y1)
+    if not m.any():
+        return np.inf
+    return float((np.hypot(c[m, 0] - pos[0], c[m, 1] - pos[2]) - r[m]).min())
+
+
 class TopViewVIO(TopViewAltitude):
-    """Vue de dessus de test_vol + trajectoire estimée par la VIO."""
+    """Vue de dessus (TopViewAltitude) + trajectoire estimée par la VIO."""
 
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
@@ -152,9 +170,7 @@ def perceive_flot(frame, args, t, vio, use_true, vm=None):
 
 
 def make_klt(args):
-    if args.klt == "opencv":
-        return klt_perso.KLTCV(max_res=args.klt_res)
-    return klt_perso.KLT(max_res=args.klt_res)      # ref / perso : notre KLT (vision/klt.py)
+    return KLTCV(max_res=args.klt_res)
 
 def plan(vm, C, goal_w, args):
     """plan_marge, puis (--r-unk-repli) nouvel essai sans --r-unk si aucun chemin (porté de ~/np_murs/chb)."""
@@ -309,8 +325,6 @@ def main():
                          "ni ZNCC, carte = SGBM seule) ; coins (ancienne version : Harris + KLT + ZNCC, carte = coins + SGBM)")
     ap.add_argument("--flot-preset", choices=("ultrafast", "fast", "medium"), default="fast", help="--front flot : preset DIS")
     ap.add_argument("--flot-fb", type=float, default=1.0, help="--front flot : écart aller-retour max (px)")
-    ap.add_argument("--klt", choices=("opencv", "ours", "perso", "ref"), default="opencv",
-                    help="opencv (défaut) : cv2.calcOpticalFlowPyrLK ; ours (ou perso, ref) : notre KLT (vision/klt.py)")
     ap.add_argument("--harris", choices=("opencv", "ours"), default="opencv",
                     help="opencv (défaut) : cv2.cornerHarris ; ours : notre fonction de Harris (gaussiennes)")
     ap.add_argument("--klt-res", type=float, default=0.15, help="résidu KLT moyen max (gris dans [0, 1]) ; au-delà le point est perdu")
@@ -343,7 +357,7 @@ def main():
     ap.add_argument("--a-lat", type=float, default=None)
     ap.add_argument("--a-front", type=float, default=None)
     ap.add_argument("--marge-front", type=float, default=None)
-    # vision / planification (comme test_vol)
+    # vision / planification
     ap.add_argument("--W", type=int, default=865)
     ap.add_argument("--H", type=int, default=650)
     ap.add_argument("--max-coins", type=int, default=3000)
@@ -406,7 +420,7 @@ def main():
                     help="rayon (m) de la fenêtre autour du drone où classify calcule les distances ; 0 = toute la carte")
     ap.add_argument("--classify-classique", action=argparse.BooleanOptionalAction, default=True,
                     help="utilise classify (distances sur toute la carte) au lieu de classify_fenetre")
-    ap.add_argument("--save", default=None, help="dossier de sortie (défaut : sorties_test_vslam/<env>)")
+    ap.add_argument("--save", default=None, help="dossier de sortie (défaut : sorties/vol/<env>)")
     ap.add_argument("--no-video", action="store_true")
     args = ap.parse_args()
     CLASSIFY_DEF["seuil_occ"], CLASSIFY_DEF["seuil_free"] = args.seuil_occ, args.seuil_free   # la vue de dessus suit les mêmes seuils
@@ -427,7 +441,7 @@ def main():
     if abs(dt / sim.mujoco_flight.TIMESTEP - round(dt / sim.mujoco_flight.TIMESTEP)) > 1e-6 or dt < sim.mujoco_flight.TIMESTEP:
         raise SystemExit(f"--dt-phys doit être un multiple de {sim.mujoco_flight.TIMESTEP * 1000:g} ms (pas MuJoCo), sinon l'IMU simulé est faux")
     if args.save is None:
-        args.save = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sorties_test_vslam", args.env)
+        args.save = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sorties", "vol", args.env)
     os.makedirs(args.save, exist_ok=True)
 
     ctx, window = make_hidden_context()
@@ -483,10 +497,10 @@ def main():
     hi = np.maximum(p0, goal_w) + args.marge_carte
     vm = VoxelMap(np.array([lo[0], p0[1] - 2.0, lo[2]]), np.array([hi[0] - lo[0], 10.0, hi[2] - lo[2]]), args.voxel)
 
-    print(f"\n=== test_vslam : env={args.env} seed={args.seed}, {args.W}x{args.H}, {args.img_par_s:g} img/s, "
+    print(f"\n=== voler : env={args.env} seed={args.seed}, {args.W}x{args.H}, {args.img_par_s:g} img/s, "
           f"v_max {follow_eff['v_max']:g} m/s, pose {'VRAIE (VIO observatrice)' if use_true else 'VIO'}")
     print(f"  VIO : " + (f"flot DIS {args.flot_preset} (aller-retour {args.flot_fb:g} px), points à fort gradient, disparité SGBM"
-                         if args.front == "flot" else f"KLT {args.klt}, coins de Harris, ZNCC") + f", {args.n_points} points, fenêtre {args.fenetre} images clés, "
+                         if args.front == "flot" else "KLT OpenCV, coins de Harris, ZNCC") + f", {args.n_points} points, fenêtre {args.fenetre} images clés, "
           f"IMU {1 / dt:g} Hz {f'bruit relatif {args.bruit_imu:g}' if args.bruit_imu else 'parfait' if not (args.gyro_bruit or args.acc_bruit) else f'bruit gyro {args.gyro_bruit:g} acc {args.acc_bruit:g}'}")
     print(f"  carte : " + (f"{args.stereo} seule" if args.front == "flot" else "coins" + ("" if args.stereo == "coins" else f" + {args.stereo}"))
           + ("" if args.stereo == "coins" else f" jusqu'à {min(args.portee_dense, args.portee):g} m (min {args.min_pts_dense} px par voxel)"))
@@ -498,7 +512,7 @@ def main():
         top = TopViewVIO(vm, args, scene, goal_w, p0)
         chase = sim.ChaseCamera(drone, distance=1.3, height=0.5)
         chase_fbo = ctx.framebuffer(ctx.renderbuffer((PANEL_W, PANEL_H)), ctx.depth_renderbuffer((PANEL_W, PANEL_H)))
-        video_path = os.path.join(args.save, "test_vslam.mp4")
+        video_path = os.path.join(args.save, "vol.mp4")
         writer = cv2.VideoWriter(video_path, cv2.VideoWriter_fourcc(*"mp4v"), args.fps, (PANEL_W + TOP_W, TOP_H))
         if not writer.isOpened():
             raise SystemExit(f"Impossible d'ouvrir {video_path} en écriture")
