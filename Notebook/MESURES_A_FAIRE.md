@@ -45,3 +45,8 @@ Figures produites et place dans le rapport :
 Les temps des campagnes sont faux (plusieurs vols en parallèle par machine, ex. 356 ms en forêt). À refaire avec
 UN vol à la fois par machine (PC de Louis ou X), quelques graines par environnement, avec G ; budget visé 6 img/s
 (167 ms par image hors rendu, ligne tracée par graphiques_campagne.py). Section IV.5 et figure 12 à remplir ensuite.
+
+## Voxels positifs (Louis, 2026-12-08)
+Ce soir : 50 vols pour vérifier si ça marche mieux avec deux variantes de la règle des voxels positifs :
+V1 = les voxels positifs peuvent être abaissés par les rayons libres ; V2 = comme V1 mais chaque point apporte son
+propre score. Seulement noté, ne pas lancer.
