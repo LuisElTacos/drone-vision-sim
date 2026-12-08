@@ -216,6 +216,26 @@ def controle():
     return s.svg()
 
 
+def structure():
+    """Schéma simplifié du système (début de II.1)."""
+    s = Svg(1500, 184)
+    y, h = 80, 84
+    cy = y + h / 2
+    boites = [(30, 190, GRIS, ["Caméras stéréo", "images gauche et droite"]),
+              (270, 210, BLEU, ["Vision stéréo", "points 3D", "dans le repère caméra"]),
+              (530, 210, VERT, ["Carte de voxels", "libre, occupé, inconnu"]),
+              (790, 210, ORANGE, ["Planification", "A* vers la cible"]),
+              (1050, 210, ROUGE, ["Contrôle", "vitesse voulue,", "puis poussée des moteurs"]),
+              (1310, 160, NOIR, ["Drone", "simulé (MuJoCo)"])]
+    for x, w, c, l in boites:
+        s.boite(x, y, w, h, l, c, taille=13)
+    for (x1, w1, _, _), (x2, _, _, _) in zip(boites, boites[1:]):
+        s.fleche([(x1 + w1, cy), (x2, cy)])
+    s.fleche([(1390, y), (1390, 30), (125, 30), (125, y)], coul=GRIS, label="le drone se déplace : nouvelle image",
+             lpos=(757, 22))
+    return s.svg()
+
+
 def png(svg_path):
     try:
         from playwright.sync_api import sync_playwright
@@ -232,7 +252,7 @@ def png(svg_path):
 
 if __name__ == "__main__":
     ICI.mkdir(exist_ok=True)
-    for nom, f in (("architecture", architecture), ("controle", controle)):
+    for nom, f in (("architecture", architecture), ("controle", controle), ("structure", structure)):
         chemin = ICI / f"{nom}.svg"
         chemin.write_text(f(), encoding="utf8")
         png(chemin)

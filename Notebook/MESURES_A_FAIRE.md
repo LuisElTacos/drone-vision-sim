@@ -50,3 +50,7 @@ UN vol à la fois par machine (PC de Louis ou X), quelques graines par environne
 Ce soir : 50 vols pour vérifier si ça marche mieux avec deux variantes de la règle des voxels positifs :
 V1 = les voxels positifs peuvent être abaissés par les rayons libres ; V2 = comme V1 mais chaque point apporte son
 propre score. Seulement noté, ne pas lancer.
+
+## classify limité à 8 m (Louis, 2026-12-08)
+Ce soir aussi : évaluer la version limitée à une fenêtre de 8 m autour du drone (`--no-classify-classique`),
+non évaluée jusqu'ici (phrase de IV.5). Seulement noté, ne pas lancer.
