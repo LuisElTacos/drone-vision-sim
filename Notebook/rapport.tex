@@ -105,7 +105,7 @@ Cette première version reste disponible (\texttt{test\_vslam.py\ -\/-front\ coi
 
 \textbf{Détection de coins}
 
-Après un lissage gaussien (\(\sigma_d = 1\)), on utilise les gradients de Sobel pour obtenir en chaque pixel la matrice d'autocorrélation, pondérée par une gaussienne (\(\sigma_i = 1{,}5\)), puis on calcule la réponse de Harris :
+Après un lissage gaussien (\(\sigma_d = 1\)), on utilise les gradients de Sobel pour obtenir en chaque pixel la matrice d'autocorrélation, sommée sur une fenêtre de \(7 \times 7\) pixels (fonction \texttt{cornerHarris} d'OpenCV, utilisée par défaut ; notre version, qui pondère cette somme par une gaussienne de largeur voisine, \(\sigma_i = 1{,}5\), reste disponible), puis on calcule la réponse de Harris :
 
 \[M = \sum_{W} w \begin{pmatrix} I_x^2 & I_xI_y \\ I_xI_y & I_y^2 \end{pmatrix}, \qquad R = \det M - k\,(\operatorname{tr} M)^2, \quad k = 0{,}04.\]
 
@@ -129,7 +129,7 @@ La ressemblance est mesurée sur des fenêtres \(11 \times 11\) par corrélation
   \textbf{cohérence gauche-droite} : en repartant du point trouvé à droite, la recherche dans l'image gauche redonne la même disparité à 1 px près.
 \end{itemize}
 
-La disparité est enfin affinée sous le pixel, en prenant le minimum de la parabole qui passe par le coût minimal et ses deux voisins.
+La disparité est enfin affinée sous le pixel, en prenant le minimum de la parabole qui passe par le coût minimal et ses deux voisins. Ces réglages sont ceux de la carte ; pour les points suivis par la VIO de cette version (II.5), le test d'unicité est moins strict (\(c_1 \le 0{,}8\, c_2\)) et la recherche va jusqu'à 160 px.
 
 \textbf{Triangulation}
 
@@ -163,11 +163,11 @@ Minimiser exactement \(E\) sur toute l'image est trop coûteux. On traite donc l
 
 Le dernier terme ne dépend pas de \(d\) : il évite seulement que les coûts ne croissent le long du chemin. La disparité retenue est \(D_p = \arg\min_d \sum_r L_r(p,d)\). Ainsi, une information fiable, par exemple le bord d'un tronc, se propage vers l'intérieur peu texturé.
 
-\textbf{Réglages.} Nous utilisons l'implémentation d'OpenCV (mode \texttt{SGBM\_3WAY}, blocs \(5\times5\), \(P_1 = 8\cdot 5^2\), \(P_2 = 32\cdot 5^2\), contrôle gauche-droite à 1 px, test d'unicité à 10 \%, filtre des petites composantes), sur des images réduites de moitié dans chaque dimension (moyenne de chaque bloc de \(2\times 2\) pixels) : quatre fois moins de pixels et deux fois moins de disparités à explorer. Nous cherchons 256 disparités en pleine résolution (128 en demi-résolution), soit des profondeurs à partir de \(fB/256 \approx 0{,}40\) m. Sans précaution, SGBM ne donne rien sur une bande de gauche aussi large que l'intervalle de disparités, puisque l'homologue d'un pixel de cette bande peut sortir de l'image droite : nous ajoutons donc à gauche des deux images une marge noire de cette largeur, si bien que seuls les pixels dont l'homologue sort réellement de l'image restent sans estimation.
+\textbf{Réglages.} Nous utilisons l'implémentation d'OpenCV (mode \texttt{SGBM\_3WAY}, blocs \(5\times5\), \(P_1 = 8\cdot 5^2\), \(P_2 = 32\cdot 5^2\), contrôle gauche-droite à 1 px en demi-résolution, soit 2 px en pleine résolution, test d'unicité à 10 \%, filtre des petites composantes), sur des images réduites de moitié dans chaque dimension (moyenne de chaque bloc de \(2\times 2\) pixels) : quatre fois moins de pixels et deux fois moins de disparités à explorer. Nous cherchons 256 disparités en pleine résolution (128 en demi-résolution), soit des profondeurs à partir de \(fB/256 \approx 0{,}40\) m. Sans précaution, SGBM ne donne rien sur une bande de gauche aussi large que l'intervalle de disparités, puisque l'homologue d'un pixel de cette bande peut sortir de l'image droite : nous ajoutons donc à gauche des deux images une marge noire de cette largeur, si bien que seuls les pixels dont l'homologue sort réellement de l'image restent sans estimation.
 
 \textbf{Filtre de bords.} Aux bords des objets, SGBM étale la disparité de l'avant-plan sur quelques pixels du fond. Dans la carte, ces pixels deviennent des voxels fantômes, collés aux obstacles, qui referment les passages étroits. Nous retirons donc tout pixel situé à moins de 12 px d'un saut de disparité, défini comme un écart \(\max - \min > 0{,}10 \max\) dans la fenêtre \(25 \times 25\) qui l'entoure (dilatation et érosion morphologiques de la carte de disparité).
 
-\textbf{Du pixel au voxel.} La carte de disparité est échantillonnée un pixel sur deux en ligne et en colonne, triangulée jusqu'à 18 m, puis les points sont regroupés par voxel : un voxel n'est retenu que s'il contient au moins 3 points de l'image, et il ne fournit qu'un point, leur moyenne : on limite ainsi le nombre de rayons à lancer pour mettre à jour la carte (II.3), et un pixel isolé et faux ne crée pas d'obstacle. Dans la version finale, \textbf{SGBM est la seule source de la carte} ; la même carte de disparité sert aussi à la VIO, qui y lit la disparité de ses points suivis (II.5). Dans la version à coins, SGBM ne servait que jusqu'à 8 m et les coins appariés au-delà.
+\textbf{Du pixel au voxel.} La carte de disparité est échantillonnée un pixel sur deux en ligne et en colonne (ce qui revient à garder chaque pixel calculé en demi-résolution), triangulée jusqu'à 18 m, puis les points sont regroupés par voxel : un voxel n'est retenu que s'il contient au moins 3 points de l'image, et il ne fournit qu'un point, leur moyenne : on limite ainsi le nombre de rayons à lancer pour mettre à jour la carte (II.3), et un pixel isolé et faux ne crée pas d'obstacle. Dans la version finale, \textbf{SGBM est la seule source de la carte} ; la même carte de disparité sert aussi à la VIO, qui y lit la disparité de ses points suivis (II.5). Dans la version à coins, SGBM ne servait que jusqu'à 8 m et les coins appariés au-delà.
 
 \hypertarget{iii.3.-carte-de-voxels}{%
 \subsection*{II.3. Carte de voxels}\label{iii.3.-carte-de-voxels}}
@@ -175,7 +175,7 @@ Le dernier terme ne dépend pas de \(d\) : il évite seulement que les coûts ne
 
 L'espace est découpé en voxels de 20 cm, dans une boîte qui englobe le départ et la cible avec 16 m de marge, sur 10 m de haut. Chaque voxel porte un score de type log-vraisemblance \(L\), nul au départ. Pour chaque point, on parcourt le rayon entre la caméra et le point par pas d'un demi-voxel : les voxels traversés reçoivent \(-0{,}4\), celui du point \(+0{,}85\), et \(L\) est borné à \([-2 ; 3{,}5]\). Un voxel n'est mis à jour qu'une fois par image, comme libre et comme occupé, pour qu'une zone riche en points ne l'emporte pas sur les autres. Un voxel de score positif n'est plus abaissé par les rayons libres : nous préférons garder un obstacle fantôme plutôt que d'effacer un obstacle réel. Laisser les rayons libres abaisser ces voxels n'aide pas : 26 vols réussis sur 50 dans les murs au lieu de 39 (tableau 2, V1), et 28 si en plus chaque point compte (V2) ; le drone y reste souvent immobile (11 et 16 vols).
 
-Un voxel est \textbf{occupé} si \(L > 1{,}2\), ce qui demande deux impacts, donc deux images ; \textbf{libre} si \(L < -0{,}6\), soit deux rayons ; \textbf{inconnu} sinon. Cette distinction est nécessaire car l'absence de points n'est pas une preuve de vide : un mur uni ou trop proche ne donne aucune disparité.
+Un voxel est \textbf{occupé} si \(L > 1{,}2\), ce qui demande deux impacts, donc deux images, pour un voxel jamais observé (jusqu'à quatre s'il a d'abord été vu libre, à \(L = -2\)) ; \textbf{libre} si \(L < -0{,}6\), soit deux rayons ; \textbf{inconnu} sinon. Cette distinction est nécessaire car l'absence de points n'est pas une preuve de vide : un mur uni ou trop proche ne donne aucune disparité.
 
 \hypertarget{iii.4.-planification}{%
 \subsection*{II.4. Planification}\label{iii.4.-planification}}
@@ -183,15 +183,15 @@ Un voxel est \textbf{occupé} si \(L > 1{,}2\), ce qui demande deux impacts, don
 
 À chaque image traitée (6 par seconde par défaut), la carte est lue dans la tranche d'altitude \([0{,}6 ; 4{,}4]\) m, puis A* cherche un chemin du voxel où la VIO place le drone jusqu'à celui de la cible.
 
-\textbf{Voxels interdits.} Sont interdits : les voxels occupés ; ceux dont le centre est à moins de \(r = 0{,}24\) m d'un voxel occupé (rayon du drone 14 cm plus 10 cm de marge) ; et les voxels inconnus à moins de 0,5 m d'un voxel occupé (option \texttt{r-unk}). Cette dernière règle ferme l'inconnu qui borde un obstacle : sans elle, l'A* passait par l'inconnu collé aux murs, derrière l'arête d'une ouverture ou au fond d'une poche, là où le mur n'a simplement pas encore été vu. Les 26 voisins du drone sont toujours débloqués, sauf s'ils sont occupés, pour qu'il puisse repartir s'il frôle un obstacle.
+\textbf{Voxels interdits.} Sont interdits : les voxels occupés ; ceux dont le centre est à moins de \(r = 0{,}24\) m du centre d'un voxel occupé (rayon du drone 14 cm plus 10 cm de marge ; comme les distances entre centres valent 0,20, 0,28, 0,35 m, etc., seuls les six voisins par face d'un voxel occupé sont en fait interdits, et en diagonale la marge au bord du voxel occupé peut tomber à zéro : c'est surtout le coût de proximité, ci-dessous, qui écarte le drone des obstacles) ; et les voxels inconnus à moins de 0,5 m d'un voxel occupé (option \texttt{r-unk}). Cette dernière règle ferme l'inconnu qui borde un obstacle : sans elle, l'A* passait par l'inconnu collé aux murs, derrière l'arête d'une ouverture ou au fond d'une poche, là où le mur n'a simplement pas encore été vu. Les 26 voisins du drone sont toujours débloqués, sauf s'ils sont occupés, pour qu'il puisse repartir s'il frôle un obstacle.
 
 \textbf{Coût.} A* pondéré (\(w = 3\), donc un chemin au plus trois fois plus cher que l'optimum) parcourt les 26 voisins de chaque voxel, avec l'heuristique euclidienne. Le coût d'un pas de \(n\) vers \(m\) est
 
 \[c(n \to m) = \lVert n - m \rVert \,\Big(1 + 2\,\mathbf{1}_{\text{inconnu}}(m) + 8\,\max\!\big(0, 1 - \tfrac{d(m)}{1{,}5\,\text{m}}\big)^2 + 0{,}15\,\mathbf{1}_{\text{hors couloir}}(m) + 10\,\mathbf{1}_{\text{vertical}}\,\mathbf{1}_{\text{non libre}}(m)\Big),\]
 
-où \(d(m)\) est la distance à l'obstacle le plus proche, recalculée à chaque image par une transformée en distance sur toute la carte ; cette étape, qui fixe aussi l'état de chaque voxel et les voxels interdits, est appelée classification en III.5. L'inconnu est donc permis mais trois fois plus cher que le libre ; le choix de \(w = 3\) est discuté en III.5. Le terme d'\textbf{hystérésis} (0,15) pénalise les voxels à plus de 4 voxels du chemin précédent : l'A* ne change de route que si l'autre est nettement moins chère, ce qui évite au drone d'osciller entre deux ouvertures. Le dernier terme pénalise les pas qui montent ou descendent vers un voxel qui n'est pas franchement libre, à moins de 3 m du drone horizontalement : les caméras regardent devant elles, si bien que le plafond et le sol des poches restent inconnus et formaient une fausse issue.
+où \(d(m)\) est la distance à l'obstacle le plus proche, recalculée à chaque image par une transformée en distance sur toute la carte ; cette étape, qui fixe aussi l'état de chaque voxel et les voxels interdits, est appelée classification en III.5. L'inconnu est donc permis mais trois fois plus cher que le libre ; le choix de \(w = 3\) est discuté en III.5. Le terme d'\textbf{hystérésis} (0,15) pénalise les voxels à plus de 4 voxels du chemin précédent : l'A* ne change de route que si l'autre est nettement moins chère, ce qui évite au drone d'osciller entre deux ouvertures. Le dernier terme pénalise les pas qui montent ou descendent vers un voxel qui n'est pas franchement libre, dans un carré horizontal de 3 m de demi-côté centré sur le drone : les caméras regardent devant elles, si bien que le plafond et le sol des poches restent inconnus et formaient une fausse issue.
 
-\textbf{Replis.} S'il n'existe aucun chemin, l'A* est relancé sans la règle \texttt{r-unk}. Si la cible est interdite ou toujours inaccessible, il vise le voxel libre le plus proche de la cible, à moins de 1 m, dans la même composante connexe que le drone (cinq candidats essayés par distance croissante) : dans les murs troués, la cible est parfois placée si près d'un mur que les voxels gonflés l'enferment. Faute de chemin, le drone s'arrête et tourne sur lui-même pour observer ; le vol est déclaré perdu après 20 s sans chemin.
+\textbf{Replis.} S'il n'existe aucun chemin, l'A* est relancé sans la règle \texttt{r-unk}. Si la cible est interdite (dès le premier essai) ou reste inaccessible, il vise à la place le voxel non interdit (libre ou inconnu) le plus proche de la cible, à moins de 1 m, dans la même composante connexe que le drone (cinq candidats essayés par distance croissante) : dans les murs troués, la cible est parfois placée si près d'un mur que les voxels gonflés l'enferment. Faute de chemin, le drone s'arrête et tourne sur lui-même pour observer ; le vol est déclaré perdu après 20 s sans chemin.
 
 La version de ces règles, appelée G, est le résultat de la lignée décrite en section III.3.
 
@@ -262,7 +262,7 @@ et il ne reste à résoudre qu'un système de taille \(9 \times 15 = 135\). Le c
 
 \textbf{Images clés}
 
-Une image devient clé si la parallaxe moyenne depuis la dernière clé dépasse 50 px, s'il reste trop peu de points communs (moins de 20 ou de 10 \%), ou après 1 s. Sinon, elle est remplacée par la suivante et ses mesures IMU sont fusionnées.
+Une image devient clé si la parallaxe moyenne depuis la dernière clé dépasse 50 px (sans retirer la part due à la rotation, contrairement à VINS-Mono), s'il reste trop peu de points communs (moins de 20 ou de 10 \%), ou après 1 s. Sinon, elle est remplacée par la suivante et ses mesures IMU sont fusionnées.
 
 \textbf{Boucle complète}
 
@@ -310,7 +310,7 @@ Le chemin de l'A* est une suite de centres de voxels, recalculée à chaque imag
 
 Sans chemin, la vitesse voulue est nulle et le drone tourne sur lui-même à 30 °/s pour observer. Le vol s'arrête quand la VIO place le drone à moins de 1 m de la cible.
 
-\textbf{Contrôleur de vol en cascade (500 Hz).} Le drone est commandé en vitesse, comme le mode « assisté » d'un drone commercial. Toutes les 2 ms (le pas de MuJoCo), une boucle PI sur la vitesse donne une accélération voulue \(a\), puis une force voulue \(f = m\,(a + g)\), dont l'inclinaison est limitée à 40°. L'attitude voulue \(R_d\) a pour axe vertical la direction de \(f\) et pour cap le lacet voulu. Les couples suivent le contrôle géométrique sur \(SO(3)\) de Lee \emph{et al.} \cite{ref5} :
+\textbf{Contrôleur de vol en cascade (500 Hz).} Le drone est commandé en vitesse, comme le mode « assisté » d'un drone commercial. Toutes les 2 ms (le pas de MuJoCo), une boucle PI sur la vitesse donne une accélération voulue \(a\), puis une force voulue \(f = m\,(a + g)\), dont l'inclinaison est limitée à 40° (l'accélération horizontale demandée est aussi bornée à 15 m/s², et la poussée verticale à au moins 20 \% du poids). L'attitude voulue \(R_d\) a pour axe vertical la direction de \(f\) et pour cap le lacet voulu, maintenu à moins de 60° du lacet réel. Les couples suivent le contrôle géométrique sur \(SO(3)\) de Lee \emph{et al.} \cite{ref5} :
 
 \[\tau = -K_R\,J e_R - K_\omega\,J\omega + \omega \times J\omega, \qquad e_R = \tfrac12 (R_d^\top R - R^\top R_d)^\vee,\]
 
@@ -387,7 +387,7 @@ Version & Ajout & Murs & Forêt & Ville \\
 base & réglages de II.4 sans les options ci-dessous, inconnu à 0,35, \(w = 2\) & 8/50 & 46/50 & 49/50 \\
 C & + coût de l'inconnu porté à 2, inconnu interdit à moins de 0,5 m d'un obstacle (\texttt{r-unk}), repli sans & 34/50 & 50/50 & 49/50 \\
 F & + coût 10 pour monter ou descendre vers l'inconnu, à moins de 3 m & 40/50 & 48/50 & 49/50 \\
-G (\(w = 2\)) & + repli de cible (voxel libre à moins de 1 m) & 42/50 & 49/50 & 49/50 \\
+G (\(w = 2\)) & + repli de cible (voxel non interdit à moins de 1 m) & 42/50 & 49/50 & 49/50 \\
 \textbf{G} & + A* plus glouton, \(w = 3\) & \textbf{39/50} & \textbf{47/50} & \textbf{49/50} \\
 \midrule
 V1 & G + rayons libres qui abaissent les voxels positifs & 26/50 & 47/50 & 50/50 \\
@@ -440,7 +440,7 @@ La forêt est l'environnement le plus difficile pour la VIO : le feuillage, les 
 \subsection*{III.5. Temps de calcul}\label{iv.5.-temps-de-calcul}}
 \addcontentsline{toc}{subsection}{III.5. Temps de calcul}
 
-Le budget visé est de 6 images par seconde, soit 167 ms par image hors rendu. Les temps ont été mesurés sur 10 vols par environnement (graines 0 à 9, version G), un seul à la fois, sur un Intel i7-14700K, numba limité à 6 threads et OpenCV à 1. Les médianes par image sont de 113 ms dans les murs, 131 ms en forêt et 98 ms en ville, donc dans le budget partout (figure 12). SGBM (24 à 27 ms) et la VIO (25 à 32 ms) pèsent peu ; le premier poste est la classification (36 ms, 64 ms en forêt), qui recalcule la transformée en distance sur toute la carte à chaque image. Une version limitée à une fenêtre de 8 m autour du drone (\texttt{-\/-no-classify-classique}) n'aide pas : elle ne réussit que 15 vols sur 50 dans les murs, contre 39 pour G (tableau 2, CL). Hors de la fenêtre, la carte est oubliée et le drone tourne sans trouver la sortie : 33 vols sur 50 atteignent la durée maximale. Le poste « gris » de la figure 12 est la conversion des images en niveaux de gris.
+Le budget visé est de 6 images par seconde, soit 167 ms par image hors rendu. Les temps ont été mesurés sur 10 vols par environnement (graines 0 à 9, version G), un seul à la fois, sur un Intel i7-14700K, numba limité à 6 threads et OpenCV à 1. Les médianes par image sont de 113 ms dans les murs, 131 ms en forêt et 98 ms en ville, donc dans le budget partout (figure 12). SGBM (24 à 27 ms) et la VIO (25 à 32 ms) pèsent peu ; le premier poste est la classification (36 ms, 64 ms en forêt), qui recalcule la transformée en distance sur toute la carte à chaque image. Une version limitée à une fenêtre de 8 m autour du drone (\texttt{-\/-no-classify-classique}) n'aide pas : elle ne réussit que 15 vols sur 50 dans les murs, contre 39 pour G (tableau 2, CL). Hors de cette fenêtre, un carré de 8 m de demi-côté, les voxels occupés restent interdits mais ne sont plus gonflés, et l'inconnu qui les borde redevient franchissable (\texttt{r-unk} ne s'y applique plus) ; le drone tourne alors sans trouver la sortie : 33 vols sur 50 atteignent la durée maximale. Le poste « gris » de la figure 12 est la conversion des images en niveaux de gris.
 
 \begin{figure}
 \centering
