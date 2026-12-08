@@ -254,7 +254,7 @@ Les états des 15 dernières images clés, plus l'image courante, et les positio
 
 où \(c\) désigne la caméra (gauche ou droite), \(\pi\) la projection, \(z\) le pixel observé et \(\rho\) la fonction de Huber de seuil 2 px, qui limite le poids des aberrants. La plus ancienne image de la fenêtre est fixe et sert de référence. Quand une image sort de la fenêtre, elle est simplement retirée : contrairement à VINS-Mono, nous ne conservons pas son information sous forme d'\emph{a priori} (marginalisation).
 
-Le problème est résolu par un Levenberg-Marquardt écrit par nos soins, là où VINS-Mono utilise le solveur Ceres (10 itérations au plus, arrêt dès que le coût baisse de moins de 0,1 \%). Il compte plus d'un millier de points 3D pour une quinzaine d'états, mais deux points n'interagissent jamais directement : le bloc \(H_{ll}\) de la hessienne est diagonal par blocs \(3\times3\). On élimine donc les points par \textbf{complément de Schur},
+Le problème est résolu par un Levenberg-Marquardt, là où VINS-Mono utilise le solveur Ceres (10 itérations au plus, arrêt dès que le coût baisse de moins de 0,1 \%). Il compte plus d'un millier de points 3D pour une quinzaine d'états, mais deux points n'interagissent jamais directement : le bloc \(H_{ll}\) de la hessienne est diagonal par blocs \(3\times3\). On élimine donc les points par \textbf{complément de Schur},
 
 \[\big(H_{pp} - H_{pl} H_{ll}^{-1} H_{lp}\big)\,\delta_p = -g_p + H_{pl} H_{ll}^{-1} g_l ,\]
 
@@ -396,7 +396,7 @@ G (\(w = 2\)) & + repli de cible (voxel libre à moins de 1 m) & 42/50 & 49/50 &
 \begin{figure}
 \centering
 \includegraphics[width=0.75\linewidth]{figures/reussite_versions.png}
-\caption{Taux de réussite selon la version et l'environnement (50 vols chacun), avec l'intervalle de confiance de Wilson à 95 \%. G est la version retenue (\(w = 3\)).}
+\caption{Taux de réussite selon la version et l'environnement (50 vols chacun), avec l'intervalle de confiance à 95 \%. G est la version retenue (\(w = 3\)).}
 \end{figure}
 
 En forêt et en ville, toutes les versions réussissent au moins 46 vols sur 50 : les règles ajoutées visent les murs troués, où se concentrent les échecs. Le saut principal vient de \texttt{r-unk} (C) : porter seul le coût de l'inconnu à 2 ne change rien (8 vols sur 50, comme la base). Dans la base, 35 des 42 échecs sont des immobilisations dans une poche en cul-de-sac (figure 9) : le drone s'y engage tôt, découvre le fond, puis n'en ressort plus. Avec \texttt{r-unk}, l'inconnu qui longe les murs devient interdit et le drone entre beaucoup plus rarement dans ces poches. Dans les poches restantes, le chemin sortait par le plafond ou le sol, jamais observés puisque les caméras regardent devant : c'est ce que corrige le coût vertical (F). Le repli de cible règle enfin les graines où la cible, placée 2,5 m derrière le dernier mur, était enfermée par les voxels gonflés de ce mur. Passer de \(w = 2\) à \(w = 3\) coûte trois vols dans les murs et deux en forêt, mais divise le temps de l'A* par deux à cinq (III.5) : nous avons retenu ce compromis.
@@ -421,21 +421,7 @@ Les onze échecs de G dans les murs sont des vols trop longs (7) ou des immobili
 \subsection*{III.4. Localisation}\label{iv.4.-localisation}}
 \addcontentsline{toc}{subsection}{III.4. Localisation}
 
-Sur 50 vols, l'ancienne chaîne à coins (VIO Harris, KLT et ZNCC, carte des coins et SGBM jusqu'à 8 m, \texttt{-\/-front coins}) ne réussit que 18 vols dans les murs, 43 en forêt et 48 en ville, contre 42, 49 et 49 pour la chaîne finale avec le même planificateur (\(w = 2\)). Le tableau 3 donne l'erreur de la VIO finale sur la campagne, et la figure 10 un exemple de vol en forêt avec la pose estimée.
-
-\begin{table}[htbp]
-\centering
-\caption{Erreur de la VIO utilisée pour voler, version G (médianes sur les vols ; max : pire vol).}
-\begin{tabular}{@{}lllll@{}}
-\toprule
- & Vols & Distance parcourue & RMSE de position & Erreur finale / distance \\
-\midrule
-Murs & 50 & 74 m & 21 cm & 0,45 \% (max 1,1 \% hors 2 vols) \\
-Forêt & 50 & 62 m & 55 cm & 1,6 \% (max 3,9 \%) \\
-Ville & 50 & 34 m & 18 cm & 0,9 \% (max 2,1 \%) \\
-\bottomrule
-\end{tabular}
-\end{table}
+Sur 50 vols, l'ancienne chaîne à coins (VIO Harris, KLT et ZNCC, carte des coins et SGBM jusqu'à 8 m, \texttt{-\/-front coins}) ne réussit que 18 vols dans les murs, 43 en forêt et 48 en ville, contre 42, 49 et 49 pour la chaîne finale avec le même planificateur (\(w = 2\)). La figure 11 donne l'erreur de la VIO finale sur la campagne, et la figure 10 un exemple de vol en forêt avec la pose estimée.
 
 \begin{figure}
 \centering
