@@ -1,4 +1,4 @@
-"""voler.py : script de lancement du vol autonome, la pose vient d'une VIO style VINS-Fusion.
+"""scripts/voler.py : script de lancement du vol autonome, la pose vient d'une VIO style VINS-Fusion.
 
 Le drone ne connaît pas sa pose vraie. À chaque image traitée,
 vision/vslam.py (suivi KLT, stéréo, préintégration IMU, fenêtre glissante) estime la pose ; entre
@@ -13,7 +13,7 @@ par le gyro, points à fort gradient, disparité lue dans la SGBM ; optimisation
 Ancienne chaîne (--front coins) : capture -> coins (Harris) -> VIO (KLT + stéréo ZNCC + optimisation) -> appariement
 -> triangulation (pose VIO) [+ SGBM demi jusqu'à 8 m] -> voxels -> classify -> A*.
 
-Sorties (dossier --save, par défaut sorties/vol/<env>/ à côté du script) :
+Sorties (dossier --save, par défaut sorties/vol/<env>/ à la racine du dépôt) :
   vol.mp4         caméra, suivi, vue de dessus, avec la trajectoire estimée (violet) et l'erreur de la VIO
   temps.csv       temps de chaque étape par image traitée (ms)
   vol.csv         état vrai et estimé du drone à chaque image vidéo
@@ -21,11 +21,11 @@ Sorties (dossier --save, par défaut sorties/vol/<env>/ à côté du script) :
   erreur_vio.png  erreur de position et de lacet au cours du vol
   recap_temps.txt récap des temps
 
-    python voler.py                                 # forêt, graine 0
-    python voler.py --env murs --duree 90
-    python voler.py --pose vraie                    # vol avec la pose vraie, VIO en observateur
-    python voler.py --front coins                   # ancienne VIO (Harris + KLT + ZNCC), carte coins + SGBM demi
-    python voler.py --front coins --stereo coins    # carte avec les coins seuls (avant la stéréo dense)
+    python scripts/voler.py                                 # forêt, graine 0
+    python scripts/voler.py --env murs --duree 90
+    python scripts/voler.py --pose vraie                    # vol avec la pose vraie, VIO en observateur
+    python scripts/voler.py --front coins                   # ancienne VIO (Harris + KLT + ZNCC), carte coins + SGBM demi
+    python scripts/voler.py --front coins --stereo coins    # carte avec les coins seuls (avant la stéréo dense)
 """
 
 import argparse
@@ -34,6 +34,9 @@ import inspect
 import math
 import os
 import time
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # racine du dépôt
 
 import cv2
 import glfw
@@ -441,7 +444,7 @@ def main():
     if abs(dt / sim.mujoco_flight.TIMESTEP - round(dt / sim.mujoco_flight.TIMESTEP)) > 1e-6 or dt < sim.mujoco_flight.TIMESTEP:
         raise SystemExit(f"--dt-phys doit être un multiple de {sim.mujoco_flight.TIMESTEP * 1000:g} ms (pas MuJoCo), sinon l'IMU simulé est faux")
     if args.save is None:
-        args.save = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sorties", "vol", args.env)
+        args.save = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "sorties", "vol", args.env)
     os.makedirs(args.save, exist_ok=True)
 
     ctx, window = make_hidden_context()

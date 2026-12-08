@@ -7,7 +7,7 @@ cochées se partagent le reste de la fenêtre. Les collisions drone / obstacles
 sont gérées (voir dynamique/collision.py).
 
 Ce module est la bibliothèque (scène, drone, caméras). Le pilotage manuel est dans
-scripts/pilotage_manuel.py, le vol autonome dans voler.py.
+scripts/pilotage_manuel.py, le vol autonome dans scripts/voler.py.
 
 Contrôles :
   Z/Q/S/D ou W/A/S/D : avancer / gauche / reculer / droite (repère du drone)
@@ -43,7 +43,7 @@ from graphics import realisme
 from graphics.realisme import Realisme, inject_shadow
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # racine du dépôt
-DRONE_MODEL = os.path.join(ROOT, "Assets", "models", "DJI_Avata2_Sketchfab.glb")
+DRONE_MODEL = os.path.join(ROOT, "assets", "models", "DJI_Avata2_Sketchfab.glb")
 
 STEREO_BASELINE = 0.18     # distance entre les deux caméras (m)
 CAMERA_FOVY = 60.0         # champ vertical des caméras du drone (degrés)

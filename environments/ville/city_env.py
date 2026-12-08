@@ -1,4 +1,4 @@
-"""Environnement « ville » : quartier low-poly téléchargé (Assets/ville/source/Untitled.glb, export Sketchfab
+"""Environnement « ville » : quartier low-poly téléchargé (assets/ville/source/Untitled.glb, export Sketchfab
 « neighbourhood-city-modular-lowpoly », environ 42 x 39 m, immeubles de 10 à 14 m, rues de 2 à 6 m de large,
 lampadaires, arbres, plots, barrières, une voiture).
 
@@ -8,7 +8,7 @@ lampadaires, arbres, plots, barrières, une voiture).
 - Collisions : les triangles sont échantillonnés (pas de 5 cm) et voxelisés à 10 cm entre 0,15 m et
   COLLISION_Y_MAX (texels transparents des feuillages ignorés), puis les voxels sont fusionnés en boîtes
   (fusion gloutonne). Les boîtes enveloppent la surface vue à 10 cm près. Résultat mis en cache dans
-  Assets/ville/ville_collision.npz (recalculé si le GLB change).
+  assets/ville/ville_collision.npz (recalculé si le GLB change).
 - Enceinte : murs de ENCLOSURE_H m aux textures procédurales des murs troués (une par côté) autour de l'emprise du quartier (comme l'enceinte des murs
   troués) et plafond invisible à cette hauteur : pas de contournement par l'extérieur ni par le haut.
 - Départ et cible tirés à partir de la graine n'importe où dans l'espace libre de la ville (colonne libre entre
@@ -31,7 +31,7 @@ from dynamique.collision import Box
 from graphics.realisme import inject_shadow
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # racine du dépôt
-CITY_DIR = os.path.join(ROOT, "Assets", "ville")
+CITY_DIR = os.path.join(ROOT, "assets", "ville")
 CITY_GLB = os.path.join(CITY_DIR, "source", "Untitled.glb")
 CACHE_PATH = os.path.join(CITY_DIR, "ville_collision.npz")
 

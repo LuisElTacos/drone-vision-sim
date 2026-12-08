@@ -1,7 +1,7 @@
 """Convertit le rapport (cellules markdown de pres.py, identiques à Pres.ipynb) en LaTeX, sans changer le texte.
 
-    python Notebook/vers_latex.py Notebook/pres.py Notebook/rapport.tex     (pandoc requis)
-    cd Notebook ; pdflatex rapport.tex ; pdflatex rapport.tex
+    python rapport/vers_latex.py rapport/pres.py rapport/rapport.tex     (pandoc requis)
+    cd rapport ; pdflatex rapport.tex ; pdflatex rapport.tex
 """
 import re, subprocess, sys
 src = open(sys.argv[1], encoding="utf8").read()
@@ -81,7 +81,7 @@ preambule = r"""\documentclass[10pt,a4paper]{article}
 \makeatother
 \setkeys{Gin}{width=\maxwidth,height=\maxheight,keepaspectratio}
 \newcommand{\pandocbounded}[1]{#1}
-% Généré à partir de Notebook/pres.py (même texte que Pres.ipynb). Compiler : pdflatex rapport.tex (deux fois).
+% Généré à partir de rapport/pres.py (même texte que Pres.ipynb). Compiler : pdflatex rapport.tex (deux fois).
 """
 doc = (preambule + f"\\title{{{tex_inline(titre)}}}\n\\author{{{tex_inline(auteurs)}}}\n\\date{{}}\n"
        + "\\begin{document}\n\\maketitle\n\n" + corps + "\n" + biblio.replace("\\begin{thebibliography}", "\\renewcommand{\\refname}{Références}\n\\begin{thebibliography}") + "\\end{document}\n")

@@ -337,7 +337,7 @@ r"""
 """
 
 # %%
-# Génération du PDF :  pip install markdown ; python Notebook/pres.py
+# Génération du PDF :  pip install markdown ; python rapport/pres.py
 # Lit les cellules markdown de ce fichier, les met en page en HTML (équations par MathJax, donc
 # connexion internet nécessaire) et imprime pres.pdf avec Chrome sans fenêtre.
 def construire_pdf():

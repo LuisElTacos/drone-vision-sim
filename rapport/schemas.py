@@ -1,6 +1,6 @@
 """Schémas du rapport : figures/architecture.svg et figures/controle.svg (+ .png si playwright est installé).
 
-    python Notebook/schemas.py
+    python rapport/schemas.py
 """
 from pathlib import Path
 from html import escape

@@ -2,7 +2,7 @@
 
 Simulation de drone en Python (moderngl + MuJoCo) pour le projet du cours CSC_51073 *Analyse d'Image et Vision par Ordinateur* (IP Paris). Le drone porte deux caméras frontales (stéréo) et un IMU simulé. Il estime sa pose par VIO, construit une carte de voxels par stéréo dense et rejoint une cible en planifiant avec A*.
 
-Rapport : [Notebook/rapport.pdf](Notebook/rapport.pdf). Historique des choix : [PROJET.md](PROJET.md).
+Rapport : [rapport/rapport.pdf](rapport/rapport.pdf).
 
 ## Installation
 
@@ -10,18 +10,18 @@ Rapport : [Notebook/rapport.pdf](Notebook/rapport.pdf). Historique des choix : [
 pip install -r requirements.txt
 ```
 
-Testé avec Python 3.12 (Anaconda). Les modèles 3D nécessaires (drone, pin, ville) sont dans `Assets/`.
+Testé avec Python 3.12 (Anaconda). Les modèles 3D nécessaires (drone, pin, ville) sont dans `assets/`.
 
 Toutes les commandes se lancent depuis la racine du dépôt.
 
-## Vol autonome : `voler.py`
+## Vol autonome : `scripts/voler.py`
 
 ```bash
-python voler.py                          # forêt, graine 0, réglages par défaut (version finale)
-python voler.py --env murs --seed 3
-python voler.py --env ville --seed 0
-python voler.py --pose vraie             # vole avec la pose vraie (MuJoCo) ; la VIO tourne en observateur
-python voler.py --no-video --duree 60    # sans vidéo (plus rapide), 60 s simulées au plus
+python scripts/voler.py                          # forêt, graine 0, réglages par défaut (version finale)
+python scripts/voler.py --env murs --seed 3
+python scripts/voler.py --env ville --seed 0
+python scripts/voler.py --pose vraie             # vole avec la pose vraie (MuJoCo) ; la VIO tourne en observateur
+python scripts/voler.py --no-video --duree 60    # sans vidéo (plus rapide), 60 s simulées au plus
 ```
 
 Options principales :
@@ -37,13 +37,13 @@ Options principales :
 | `--no-video` | non | ne pas écrire la vidéo |
 | `--save DIR` | `sorties/vol/<env>/` | dossier de sortie |
 
-La liste complète est donnée par `python voler.py --help`. Les valeurs par défaut sont celles de la version finale du rapport.
+La liste complète est donnée par `python scripts/voler.py --help`. Les valeurs par défaut sont celles de la version finale du rapport.
 
 Variables d'environnement : `REALISME` (`tout` ajoute la distorsion, `aucun` désactive le rendu réaliste ; par défaut tout sauf la distorsion), `MIX_PRIO=0` (mélangeur moteurs sans désaturation : le lacet ne cède plus la place à la poussée), `SGBM_PAD=0` (désactive le remplissage à gauche de la SGBM).
 
 Sorties dans `sorties/vol/<env>/` : `vol.mp4` (caméra, vue de suivi, vue de dessus de la carte), `vslam.csv` (pose vraie et estimée à chaque image traitée), `vol.csv`, `temps.csv`, `recap_temps.txt`, `erreur_vio.png`.
 
-Sans écran (serveur Linux) : `xvfb-run -a python voler.py ...`.
+Sans écran (serveur Linux) : `xvfb-run -a python scripts/voler.py ...`.
 
 ## Pilotage manuel : `scripts/pilotage_manuel.py`
 
@@ -67,8 +67,8 @@ Une manette est aussi prise en charge. Le panneau de gauche permet de choisir le
 ## Organisation
 
 ```
-voler.py                     script de lancement du vol autonome
 scripts/
+  voler.py                   script de lancement du vol autonome
   pilotage_manuel.py         vol manuel dans la scène 3D
 environments/
   murs/walls_env.py          murs troués (passages, culs-de-sac)
@@ -94,7 +94,6 @@ vision/
   voxels.py                  carte de voxels
   planner.py                 classification des voxels et A*
   follow.py                  suivi du chemin
-Assets/                      modèles 3D
-Notebook/                    rapport (Pres.ipynb, pres.py, rapport.tex) et figures
-Docs/                        approche vision détaillée
+assets/                      modèles 3D
+rapport/                     rapport (Pres.ipynb, pres.py, rapport.tex) et figures
 ```

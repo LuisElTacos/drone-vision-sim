@@ -23,7 +23,7 @@ from dynamique.collision import VerticalCylinder
 from graphics.realisme import inject_shadow
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # racine du dépôt
-PINE_DIR = os.path.join(ROOT, "Assets", "models", "pine")
+PINE_DIR = os.path.join(ROOT, "assets", "models", "pine")
 
 FOREST_VERTEX_SHADER = """
 #version 330

@@ -11,16 +11,16 @@ imgui.ini
 Docs/Slides/
 
 # Assets 3D : volumineux, on ne versionne que le drone et les modèles de la forêt
-Assets/*
-!Assets/models/
-Assets/models/*
-!Assets/models/DJI_Avata2_Sketchfab.glb
-!Assets/models/pine/
+assets/*
+!assets/models/
+assets/models/*
+!assets/models/DJI_Avata2_Sketchfab.glb
+!assets/models/pine/
 # Ville (city_env.py) : modèle GLB et cache des collisions, pas les textures séparées (déjà dans le GLB)
-!Assets/ville/
-Assets/ville/*
-!Assets/ville/source/
-!Assets/ville/ville_collision.npz
+!assets/ville/
+assets/ville/*
+!assets/ville/source/
+!assets/ville/ville_collision.npz
 
 # Sorties des vols (voler.py)
 sorties/

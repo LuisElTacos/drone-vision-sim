@@ -11,7 +11,7 @@ Le modèle est composé de trois sortes d'objets :
 Étape 2 (Python) : lecture du GLB, mise à l'échelle (hauteur 1), sauvegarde en .npz,
 textures réduites : écorce 8K -> 2048, feuillage (preview 360 px avec alpha) copié.
 
-Sortie : Assets/models/pine/pine.npz, bark.jpg, needles.png
+Sortie : assets/models/pine/pine.npz, bark.jpg, needles.png
 
 Usage : python environments/foret/prepare_pine.py <dossier dézippé> [chemin de blender.exe]
 """
@@ -49,7 +49,7 @@ bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_image_format
 def main(src_dir, blender=DEFAULT_BLENDER):
     from PIL import Image
     Image.MAX_IMAGE_PIXELS = None
-    dst = os.path.join(ROOT, "Assets", "models", "pine")
+    dst = os.path.join(ROOT, "assets", "models", "pine")
     os.makedirs(dst, exist_ok=True)
 
     with tempfile.TemporaryDirectory() as tmp:

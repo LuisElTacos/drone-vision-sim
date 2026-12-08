@@ -3,8 +3,8 @@
 Entrées : un ou plusieurs resultats.csv (séparateur ';', colonnes env;seed;cause;statut;t;dist;parcouru;contacts;ate;...)
 où env vaut "VERSION_env" (ex. G_murs) ; et, en option, les dossiers de vols (VERSION_env_sS/ avec vslam.csv et temps.csv).
 
-    python Notebook/graphiques_campagne.py --resultats campagne9/resultats.csv --runs campagne9/runs9 --sortie Notebook/figures
-    python Notebook/graphiques_campagne.py --resultats c4.csv c7.csv --ordre base A C F G     # plusieurs fichiers : concaténés
+    python rapport/graphiques_campagne.py --resultats campagne9/resultats.csv --runs campagne9/runs9 --sortie rapport/figures
+    python rapport/graphiques_campagne.py --resultats c4.csv c7.csv --ordre base A C F G     # plusieurs fichiers : concaténés
 
 Figures écrites (celles dont les données existent) :
   reussite_versions.png  taux de réussite par version et environnement, intervalle de Wilson à 95 %
