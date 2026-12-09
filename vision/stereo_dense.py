@@ -26,12 +26,10 @@ def filtre_bords(D, bord=12, saut=0.10):
     return np.where((mx - mn) > saut * mx, np.nan, D).astype(np.float32)
 
 
-PAD_GAUCHE = __import__("os").environ.get("SGBM_PAD", "1") != "0"
-
-
-def disparite_sgbm(imgL, imgR, demi=True, ndisp=128, bs=5, uniq=10):
+def disparite_sgbm(imgL, imgR, demi=True, ndisp=128, bs=5, uniq=10, pad_gauche=True):
     """Disparité (H, W) float32 en pixels de la pleine résolution, NaN = pas d'estimation.
-    demi=True : calcul sur les images réduites de moitié (4x moins de pixels), disparité remise à l'échelle."""
+    demi=True : calcul sur les images réduites de moitié (4x moins de pixels), disparité remise à l'échelle.
+    pad_gauche : ajoute ndisp colonnes à gauche (voir plus bas)."""
     gL = cv2.cvtColor(imgL, cv2.COLOR_RGB2GRAY) if imgL.ndim == 3 else imgL
     gR = cv2.cvtColor(imgR, cv2.COLOR_RGB2GRAY) if imgR.ndim == 3 else imgR
     H, W = gL.shape
@@ -47,7 +45,7 @@ def disparite_sgbm(imgL, imgR, demi=True, ndisp=128, bs=5, uniq=10):
                                            mode=cv2.STEREO_SGBM_MODE_SGBM_3WAY)
     # bande de gauche : sans marge, SGBM ne rend rien pour x < ndisp ; on ajoute ndisp colonnes à gauche (valeur 0 : la bande sans vrai homologue se vide)
     # pour garder toute l'image (les points proches dont l'homologue sort de l'image droite restent sans estimation)
-    pad = ndisp if PAD_GAUCHE else 0
+    pad = ndisp if pad_gauche else 0
     if pad:
         gL = cv2.copyMakeBorder(gL, 0, 0, pad, 0, cv2.BORDER_CONSTANT, value=0)
         gR = cv2.copyMakeBorder(gR, 0, 0, pad, 0, cv2.BORDER_CONSTANT, value=0)

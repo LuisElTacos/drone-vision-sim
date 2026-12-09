@@ -39,7 +39,7 @@ Options principales :
 
 La liste complète est donnée par `python scripts/voler.py --help`. Les valeurs par défaut sont celles de la version finale du rapport.
 
-Variables d'environnement : `REALISME` (`tout` ajoute la distorsion, `aucun` désactive le rendu réaliste ; par défaut tout sauf la distorsion), `MIX_PRIO=0` (mélangeur moteurs sans désaturation : le lacet ne cède plus la place à la poussée), `SGBM_PAD=0` (désactive le remplissage à gauche de la SGBM).
+Autres réglages par options : `--realisme` (`tout` ajoute la distorsion, `aucun` désactive le rendu réaliste ; par défaut tout sauf la distorsion), `--no-mix-prio` (mélangeur moteurs sans désaturation : le lacet ne cède plus la place à la poussée), `--no-sgbm-pad` (pas de colonnes ajoutées à gauche avant la SGBM).
 
 Sorties dans `sorties/vol/<env>/` : `vol.mp4` (caméra, vue de suivi, vue de dessus de la carte), `vslam.csv` (pose vraie et estimée à chaque image traitée), `vol.csv`, `temps.csv`, `recap_temps.txt`, `erreur_vio.png`.
 
@@ -74,7 +74,8 @@ environments/
   murs/walls_env.py          murs troués (passages, culs-de-sac)
   foret/forest_env.py        forêt de pins ; prepare_pine.py prépare le modèle (Blender)
   ville/city_env.py          quartier de ville (jeu de test, jamais utilisé pour régler)
-  batiment/building.py       bâtiment industriel procédural (matériaux partagés avec les murs)
+  batiment/building.py       bâtiment industriel procédural (base des murs troués)
+  commun.py                  matériaux, shader et géométrie de boîte communs aux environnements
 graphics/
   scene.py                   scène, drone, caméras
   capture.py                 capture stéréo hors écran (images, profondeur, poses)
@@ -93,6 +94,8 @@ vision/
   corners.py, klt.py, matching.py, triangulation.py
   voxels.py                  carte de voxels
   planner.py                 classification des voxels et A*
+  planification.py           classify + A* avec les replis, état entre deux replanifications
+  perception.py              perception par image : stéréo, VIO, points de la carte
   follow.py                  suivi du chemin
 assets/                      modèles 3D
 rapport/                     rapport (Pres.ipynb, pres.py, rapport.tex) et figures

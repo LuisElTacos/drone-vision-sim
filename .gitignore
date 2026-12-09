@@ -7,9 +7,6 @@ venv/
 # ImGui
 imgui.ini
 
-# PDF du cours (ne pas republier)
-Docs/Slides/
-
 # Assets 3D : volumineux, on ne versionne que le drone et les modèles de la forêt
 assets/*
 !assets/models/

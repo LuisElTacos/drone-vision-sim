@@ -53,7 +53,7 @@ La figure 2 donne la structure du système. À chaque image, la vision stéréo 
 
 <figure><img src="figures/structure.png"><figcaption>Figure 2. Structure simplifiée du système.</figcaption></figure>
 
-Cette première version reste disponible (`test_vslam.py --front coins`) et sert de point de comparaison en section III.2.
+Cette première version reste disponible (`scripts/voler.py --front coins`) et sert de point de comparaison en section III.2.
 
 **Détection de coins** 
 
@@ -225,9 +225,9 @@ $$\tau = -K_R\,J e_R - K_\omega\,J\omega + \omega \times J\omega, \qquad e_R = \
 
 où $J$ est la matrice d'inertie. Un mélangeur répartit enfin la poussée totale et les couples entre les quatre moteurs ; quand l'un d'eux sature, il sacrifie d'abord le couple de lacet, le moins urgent (`MIX_PRIO`). Ce contrôleur utilise l'état vrai de MuJoCo, comme le ferait le contrôleur embarqué d'un drone réel avec ses propres capteurs ; la vision n'agit que par la vitesse et le lacet voulus.
 
-La figure 6 rassemble les blocs décrits dans cette partie : c'est la chaîne finale, celle des réglages par défaut de `test_vslam.py`.
+La figure 6 rassemble les blocs décrits dans cette partie : c'est la chaîne finale, celle des réglages par défaut de `scripts/voler.py`.
 
-<figure><img src="figures/architecture.png"><figcaption>Figure 6. Chaîne complète, réglages par défaut de `test_vslam.py`. Les zones correspondent aux sections II.2 à II.6 ; la pose vraie n'intervient nulle part dans la boucle.</figcaption></figure>
+<figure><img src="figures/architecture.png"><figcaption>Figure 6. Chaîne complète, réglages par défaut de `scripts/voler.py`. Les zones correspondent aux sections II.2 à II.6 ; la pose vraie n'intervient nulle part dans la boucle.</figcaption></figure>
 """
 
 # %% [markdown]

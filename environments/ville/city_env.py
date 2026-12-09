@@ -432,8 +432,7 @@ class CityEnv:
                  ((cx, H / 2.0, lo[2] - T / 2.0), (hx, H / 2.0, T / 2.0)),
                  ((cx, H / 2.0, hi[2] + T / 2.0), (hx, H / 2.0, T / 2.0))]
         # textures procédurales des murs troués (building.py), une par côté, deux voisins jamais identiques
-        from environments.batiment.building import _building_program, add_box_geometry
-        from environments.murs.walls_env import WALL_MATERIALS
+        from environments.commun import WALL_MATERIALS, _building_program, add_box_geometry
         mats = list(WALL_MATERIALS)
         random.Random(self.seed + 1000).shuffle(mats)
         verts, idx = [], []

@@ -1,5 +1,4 @@
 import numpy as np
-from scipy.ndimage import gaussian_filter, sobel, maximum_filter
 import cv2 as cv2
 
 

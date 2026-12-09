@@ -19,13 +19,9 @@ Contrôles :
   Échap (non capturé): quitter
 """
 
-import argparse
 import math
 import os
-import random
-import sys
 
-import glfw
 import moderngl
 import numpy as np
 
@@ -34,12 +30,9 @@ from dynamique.collision import Box, Ground, Sphere
 from graphics.gltf_loader import bounds, load_glb
 from environments.foret.forest_env import FOREST_DENSITY_DEFAULT, ForestAssets, ForestEnv
 from environments.ville.city_env import CityAssets, CityEnv
-from graphics.ui_panel import PANEL_WIDTH, SidePanel
-from dynamique import mujoco_flight
 from dynamique.mujoco_flight import MujocoFlight
 from environments.murs.walls_env import WallMaze
-from environments.batiment.building import _building_program
-from graphics import realisme
+from environments.commun import _building_program
 from graphics.realisme import Realisme, inject_shadow
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # racine du dépôt

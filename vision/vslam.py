@@ -9,8 +9,7 @@ import numpy as np
 from vision.corners import harris_function, detect_corners
 from vision.klt import KLTCV
 from vision.matching import _match_corners, _window_norms
-from vision.imu import Preintegration, so3_exp, skew, orthonormalize
-from scipy.optimize import least_squares
+from vision.imu import Preintegration, so3_exp, orthonormalize
 from numba import njit
 
 # ---- noyaux numba du back-end (mêmes formules que la version numpy d'origine) ----------------------------
@@ -344,7 +343,7 @@ class FrontEnd:
         """B1. Prédiction des points dans l'image t par l'homographie de rotation H = K R_cc K^-1
         (le gyro donne R_cc, rotation caméra t-1 -> t). Retourne (N,2). Si R_cc est None : self.pts.
         """
-        # TODO : coordonnées homogènes, multiplier par H, diviser par la 3e composante
+        # coordonnées homogènes, multiplication par H, division par la 3e composante
         if R_cc is None:
             return self.pts
         x = np.column_stack([self.pts, np.ones(len(self.pts))])
@@ -509,7 +508,7 @@ class VIO:
         self.R, self.p, self.v = self.state0[:3]
 
     def _init_landmarks(self, fr):
-        # TODO étape 2 : pour chaque point de fr apparié en stéréo et absent de self.lm / self.bad :
+        # pour chaque point de fr apparié en stéréo et absent de self.lm / self.bad :
         # d = uL - uR (ignorer d < 1 px) ; Z = f * baseline / d (ignorer Z > prof_max) ;
         # point caméra = Z * ((u-cx)/f, (v-cy)/f, 1) ; point monde = fr.R @ (R_bc @ Pc + p_bc[0]) + fr.p ;
         # stocker dans self.lm[id].

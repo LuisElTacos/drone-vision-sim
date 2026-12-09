@@ -107,7 +107,7 @@ def put_lines(img, lines, org=(8, 20), scale=0.5, col2=None, contour=False):
 
 class TopViewAltitude(TopView):
     """Vue de dessus = couche de voxels à l'altitude du drone, avec les seuils de classify
-    (la vue de test_full prend le max sur toute la tranche : un linteau au-dessus d'une ouverture la cache)."""
+    (TopView prend le max sur toute la tranche : un linteau au-dessus d'une ouverture la cache)."""
 
     def draw(self, traj, path_w, pos, yaw_deg, t_sim, half_fov_deg, rng):
         vm = self.vm

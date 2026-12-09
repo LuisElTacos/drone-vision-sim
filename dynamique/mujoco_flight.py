@@ -12,7 +12,6 @@ Repère du corps MuJoCo : x avant, y gauche, z haut.
 
 import math
 import operator
-import os
 
 import mujoco
 import numpy as np
@@ -31,8 +30,9 @@ KV, KI = 8.0, 0.8         # gains vitesse : proportionnel (1/s) et intégral (co
 I_MAX = 2.0                # borne du terme intégral (m/s²)
 KR, KW = 300.0, 30.0       # gains attitude (multipliés par l'inertie)
 YAW_ERR_MAX = math.radians(60.0)
-# Mélangeur moteurs : le lacet cède la place à la poussée et au roulis/tangage (désaturation). Actif par défaut ; MIX_PRIO=0 pour désactiver
-MIX_PRIO = os.environ.get("MIX_PRIO", "1") != "0"
+# Mélangeur moteurs : le lacet cède la place à la poussée et au roulis/tangage (désaturation). Actif par défaut ;
+# voler.py --no-mix-prio pour désactiver
+MIX_PRIO = True
 
 # Changement de repère MuJoCo -> simulateur
 C_MJ_TO_SIM = np.array([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]])
@@ -161,8 +161,8 @@ class MujocoFlight:
 
     def sync_scene(self, colliders):
         """Reconstruit le modèle si la liste des collisionneurs a changé (état du drone conservé).
-        Comparaison par identité des objets (comme l'ancienne clé tuple(id(c))), mais faite en C avec
-        map(operator.is_) au lieu d'un tuple de ~30 000 id() Python à chaque pas."""
+        Comparaison par identité des objets, faite en C avec map(operator.is_)
+        (plus rapide qu'un tuple de ~30 000 id() Python à chaque pas)."""
         prev = self.scene_key
         if prev is not None and len(prev) == len(colliders) and (
                 colliders is self.scene_list or all(map(operator.is_, prev, colliders))):

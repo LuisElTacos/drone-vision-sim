@@ -17,13 +17,11 @@ terrain des ouvertures est disponible via get_openings().
 
 import random
 
-from environments.batiment.building import (MAT_CONCRETE, MAT_METAL_SHEET, MAT_PLASTER, MAT_STONE, MAT_WOOD,
-                      ProceduralBuilding, WallOpeningSpec)
+from environments.batiment.building import ProceduralBuilding, WallOpeningSpec
+from environments.commun import MAT_CONCRETE, WALL_MATERIALS
 from dynamique.collision import Box
 
 
-# Textures tirées pour les murs successifs (deux murs voisins n'ont jamais la même)
-WALL_MATERIALS = (MAT_PLASTER, MAT_WOOD, MAT_METAL_SHEET, MAT_STONE, MAT_CONCRETE)
 ENCLOSURE_MATERIAL = MAT_CONCRETE
 
 

@@ -1,9 +1,9 @@
 """Rendu « réaliste » optionnel : ombres portées, occlusion ambiante (SSAO) et effets de caméra.
 
 Par défaut toutes les options sont actives sauf la distorsion (DEFAUT), qui casserait l'hypothèse de paires
-rectifiées de la vision. REALISME=aucun (ou --realisme aucun) redonne exactement l'image habituelle.
+rectifiées de la vision. --realisme aucun redonne exactement l'image sans effets.
 
-Options (Realisme.options, cochables dans le panneau, ou --realisme / variable REALISME) :
+Options (Realisme.options, cochables dans le panneau, ou option --realisme) :
   ombres      ombres portées du soleil (shadow mapping, carte de profondeur vue du soleil)
   ssao        occlusion ambiante en espace écran
   bruit       bruit capteur : bruit de lecture + bruit photonique (∝ √signal), amplifié par le gain
@@ -24,14 +24,13 @@ s'il est renseigné, sinon l'horloge murale.
 """
 
 import math
-import os
 import time
 
 import moderngl
 import numpy as np
 
 OPTIONS = ("ombres", "ssao", "bruit", "flou", "expo", "distorsion", "jpeg")
-DEFAUT = ("ombres", "ssao", "bruit", "flou", "expo", "jpeg")   # options actives sans REALISME
+DEFAUT = ("ombres", "ssao", "bruit", "flou", "expo", "jpeg")   # options actives par défaut
 CAMERA_FX = ("bruit", "flou", "expo", "distorsion", "jpeg")
 SKY = (0.55, 0.7, 0.9)
 SHADOW_UNIT = 7            # unité de texture réservée à la carte d'ombre
@@ -405,8 +404,7 @@ def parse_options(text):
 class Realisme:
     def __init__(self, ctx):
         self.ctx = ctx
-        env = os.environ.get("REALISME")
-        on = set(DEFAUT) if env is None else parse_options(env)
+        on = set(DEFAUT)
         self.options = {k: k in on for k in OPTIONS}
         self.params = {
             "ombre_intensite": 0.85,  # part de la lumière directe retirée à l'ombre

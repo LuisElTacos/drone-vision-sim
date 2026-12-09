@@ -1,10 +1,7 @@
-from dataclasses import dataclass, field
-from pathlib import Path
-from datetime import datetime
+from dataclasses import dataclass
 
 import numpy as np
 import moderngl            # utile surtout pour les annotations de type (ctx: moderngl.Context)
-from PIL import Image      # enregistrement PNG
 
 @dataclass
 class Frame:

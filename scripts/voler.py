@@ -30,7 +30,6 @@ Sorties (dossier --save, par défaut sorties/vol/<env>/ à la racine du dépôt)
 
 import argparse
 import csv
-import inspect
 import math
 import os
 import time
@@ -46,26 +45,20 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 import graphics.scene as sim
+from dynamique import mujoco_flight
 from dynamique.collision import VerticalCylinder
 from graphics.contexte import make_hidden_context
-from vision.matching import match_along_rows
-from vision.planner import classify, classify_fenetre, astar, biais_chemin
-
-_PREC = [None]   # chemin précédent (indices de grille) pour --hysteresis
-_PREC_REPLI = [False]   # --cible-repli : premier repli déjà tracé
 from graphics.affichage import PANEL_W, PANEL_H, TOP_W, TOP_H, camera_panel, put_lines
 from graphics.affichage import TopViewAltitude, FOLLOW_DEF, CLASSIFY_DEF
 from graphics.capture import StereoCapture
-from vision.corners import harris_function, detect_corners
+from graphics import realisme
 from vision.follow import follow
 from vision.imu import SimIMU, so3_log
-from vision.klt import KLTCV
-from vision.matching import to_gray
-from vision.triangulation import triangulate
 from vision.voxels import VoxelMap
 from vision.vslam import FrontEnd, VIO
 from vision.flot import FrontEndFlot
-from vision.stereo_dense import disparite_sgbm, filtre_bords, points_denses
+from vision.perception import make_klt, perceive_flot, perceive_vio
+from vision.planification import Planificateur
 
 STEPS = ("capture", "coins", "VIO", "appariement", "triangulation", "voxels", "classify", "A*", "dense")
 
@@ -105,197 +98,6 @@ class TopViewVIO(TopViewAltitude):
         img = super().draw(traj, path_w, pos_est, yaw_est, t_sim, half_fov_deg, rng)
         self.drone_pt.set_data([pos[0]], [pos[2]])
         return img, err
-
-
-def perceive_vio(frame, args, t, vio, use_true, vm=None):
-    """Coins -> VIO -> appariement -> triangulation avec la pose VIO. Remplit t[1:5].
-    --stereo sgbm / sgbm_demi : ajoute les points de la stéréo dense (jusqu'à --portee-dense, un par voxel) aux
-    points des coins pour la carte (t[8]) ; ptsL / Z restent ceux des coins (affichage)."""
-    imgL, imgR = frame.images[0], frame.images[1]
-    K = frame.K
-    B = float(np.linalg.norm(frame.Cs[1] - frame.Cs[0]))
-    t0 = time.perf_counter()
-    gL, gR = to_gray(imgL), to_gray(imgR)
-    RhL = harris_function(gL, version=args.harris)          # réponse de Harris calculée une seule fois, réutilisée par le front-end VIO
-    cL = detect_corners(RhL, rel_thresh=args.seuil, max_n=args.max_coins, grid_cells=tuple(args.grille))
-    t1 = time.perf_counter()
-    vio.add_frame(frame.t, gL, gR, corners=cL, harris=RhL)
-    R, C = (frame.Rs[0], frame.Cs[0]) if use_true else vio.cam_pose()
-    t2 = time.perf_counter()
-    ptsL, ptsR, _ = match_along_rows(imgL, imgR, cL, min_zncc=args.zncc, ratio=args.ratio, grayL=gL, grayR=gR,
-                                     norms=vio.front.norms if args.normes == "partage" else None)
-    t3 = time.perf_counter()
-    P_w, ok = triangulate(ptsL[:, 0], ptsL[:, 1], ptsR[:, 0], ptsR[:, 1], K, B, R, C)
-    t4 = time.perf_counter()
-    t[1], t[2], t[3], t[4] = t1 - t0, t2 - t1, t3 - t2, t4 - t3
-    ptsL = ptsL[ok]
-    disp = ptsL[:, 0] - ptsR[ok][:, 0]
-    Z = K[0, 0] * B / np.maximum(disp, 1e-6)
-    P_w = P_w[ok]
-    if args.stereo != "coins" and vm is not None:
-        t0 = time.perf_counter()
-        D = filtre_bords(disparite_sgbm(imgL, imgR, demi=args.stereo == "sgbm_demi", ndisp=args.sgbm_ndisp), args.sgbm_bord, args.sgbm_saut)
-        Pd = points_denses(D, K, B, R, C, min(args.portee_dense, args.portee), vm.origin, vm.voxel_size,
-                           min_pts=args.min_pts_dense)
-        P_w = np.vstack([P_w, Pd]) if len(Pd) else P_w
-        t[8] = time.perf_counter() - t0
-    return P_w, C, ptsL, Z, len(cL)
-
-
-def perceive_flot(frame, args, t, vio, use_true, vm=None):
-    """--front flot : gris -> SGBM -> VIO (DIS + gradient + disparité SGBM) -> points SGBM pour la carte.
-    t[1] = conversion en gris, t[2] = VIO, t[3] = t[4] = 0 (plus d'appariement ni de triangulation de coins),
-    t[8] = SGBM + points denses. ptsL / Z = points VIO avec disparité (affichage)."""
-    imgL, imgR = frame.images[0], frame.images[1]
-    K = frame.K
-    B = float(np.linalg.norm(frame.Cs[1] - frame.Cs[0]))
-    t0 = time.perf_counter()
-    gL, gR = to_gray(imgL), to_gray(imgR)
-    t1 = time.perf_counter()
-    D = filtre_bords(disparite_sgbm(imgL, imgR, demi=args.stereo != "sgbm", ndisp=args.sgbm_ndisp), args.sgbm_bord, args.sgbm_saut)
-    t2 = time.perf_counter()
-    vio.front.disp = D
-    vio.add_frame(frame.t, gL, gR)
-    R, C = (frame.Rs[0], frame.Cs[0]) if use_true else vio.cam_pose()
-    t3 = time.perf_counter()
-    P_w = np.empty((0, 3))
-    if vm is not None:
-        P_w = points_denses(D, K, B, R, C, min(args.portee_dense, args.portee), vm.origin, vm.voxel_size,
-                            min_pts=args.min_pts_dense)
-    t4 = time.perf_counter()
-    t[1], t[2], t[3], t[4], t[8] = t1 - t0, t3 - t2, 0.0, 0.0, (t2 - t1) + (t4 - t3)
-    pts = vio.front.pts
-    xi = np.clip(np.round(pts[:, 0]).astype(int), 0, D.shape[1] - 1)
-    yi = np.clip(np.round(pts[:, 1]).astype(int), 0, D.shape[0] - 1)
-    d = D[yi, xi] if len(pts) else np.empty(0)
-    ok = np.isfinite(d) & (d > 0.5)
-    return P_w.reshape(-1, 3), C, pts[ok], K[0, 0] * B / d[ok], len(pts)
-
-
-def make_klt(args):
-    return KLTCV(max_res=args.klt_res)
-
-def plan(vm, C, goal_w, args):
-    """plan_marge, puis (--r-unk-repli) nouvel essai sans --r-unk si aucun chemin (porté de ~/np_murs/chb)."""
-    path, info = plan_marge(vm, C, goal_w, args)
-    if path is None and getattr(args, "r_unk_repli", False) and getattr(args, "r_unk", 0) > 0:
-        r0 = args.r_unk
-        args.r_unk = 0.0
-        try:
-            path, info2 = plan_marge(vm, C, goal_w, args)
-        finally:
-            args.r_unk = r0
-        info2["t_classify"] += info["t_classify"]
-        info2["t_astar"] += info["t_astar"]
-        info = info2
-    if path is None and getattr(args, "cible_repli", False):   # repli de cible : voxel libre atteignable le plus proche
-        r0 = args.r_unk
-        if getattr(args, "r_unk_repli", False):
-            args.r_unk = 0.0
-        try:
-            path, info2 = plan_marge(vm, C, goal_w, args, relax=True)
-        finally:
-            args.r_unk = r0
-        info2["t_classify"] += info["t_classify"]
-        info2["t_astar"] += info["t_astar"]
-        info = info2
-    return path, info
-
-
-def plan_marge(vm, C, goal_w, args, relax=False):
-    """Copie de test18.plan, avec classify_fenetre (distances calculées dans une fenêtre de rayon
-    --rayon-fenetre autour de la position estimée C). --rayon-fenetre 0 : fenêtre = toute la carte."""
-    t0 = time.perf_counter()
-    seuils = {k: getattr(args, k) for k in ("d_secu", "seuil_free", "seuil_occ") if getattr(args, k, None) is not None}
-    if args.classify_classique:
-        blocked, cost_extra, j_min, libre, dist = classify(
-            vm, args.ymin, args.ymax, args.rayon + args.marge,
-            k_unk=args.k_unk, k_prox=args.k_prox, details=True, **seuils)
-    else:
-        rayon_f = args.rayon_fenetre if args.rayon_fenetre > 0 else 1e6
-        blocked, cost_extra, j_min, libre, dist = classify_fenetre(
-            vm, np.asarray(C, float), args.ymin, args.ymax, args.rayon + args.marge, rayon=rayon_f,
-            k_unk=args.k_unk, k_prox=args.k_prox, details=True, **seuils)
-    t1 = time.perf_counter()
-    nx, nj, nz = blocked.shape
-
-    def to_grid(p):
-        i, j, k = vm.world_to_idx(np.asarray(p, float))
-        j -= j_min
-        return (int(np.clip(i, 0, nx - 1)), int(np.clip(j, 0, nj - 1)), int(np.clip(k, 0, nz - 1)))
-
-    if getattr(args, "r_unk", 0) > 0:   # inconnu collé à un obstacle (derrière un bord de fenêtre, dans une poche) : bloqué
-        Lu = vm.map[:, j_min:j_min + nj, :]
-        m_unk = (Lu <= args.seuil_occ) & (Lu >= -args.seuil_free) & (dist < args.r_unk)
-        if args.r_unk_portee > 0:   # seulement près du drone : loin, l'inconnu le long des murs reste franchissable
-            vs = vm.voxel_size
-            ci = np.array(vm.world_to_idx(np.asarray(C, float)), float)
-            ci[1] -= j_min
-            n = int(np.ceil(args.r_unk_portee / vs))
-            lo = np.maximum(ci.astype(int) - n, 0)
-            hi = np.minimum(ci.astype(int) + n + 1, np.array(m_unk.shape))
-            near = np.zeros_like(m_unk)
-            near[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]] = True
-            m_unk &= near
-        blocked |= m_unk
-    s, g = to_grid(C), to_grid(goal_w)
-    grid_follow = (blocked.copy(), j_min, vm)
-    nb = (slice(max(s[0] - 1, 0), s[0] + 2), slice(max(s[1] - 1, 0), s[1] + 2), slice(max(s[2] - 1, 0), s[2] + 2))
-    blocked[nb] &= (dist[nb] == 0)
-    cand = None
-    if getattr(args, "cible_repli", False) and (relax or blocked[g]):
-        # repli de cible : voxels non bloqués, à <= --cible-rayon de la cible, dans la composante connexe (26-voisins)
-        # du départ, triés par distance à la cible ; l'A* est tenté vers les 5 premiers
-        from scipy.ndimage import label as _label
-        lab, _ = _label(~blocked, structure=np.ones((3, 3, 3), bool))
-        cand = []
-        if lab[s] > 0:
-            n = int(np.ceil(args.cible_rayon / vm.voxel_size))
-            lo = [max(g[a] - n, 0) for a in range(3)]
-            hi = [min(g[a] + n + 1, blocked.shape[a]) for a in range(3)]
-            sub = lab[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]] == lab[s]
-            ii = np.argwhere(sub) + np.array(lo)
-            if len(ii):
-                dd = np.linalg.norm((ii - np.array(g)) * vm.voxel_size, axis=1)
-                ii, dd = ii[dd <= args.cible_rayon], dd[dd <= args.cible_rayon]
-                cand = [tuple(int(v) for v in x) for x in ii[np.argsort(dd)][:5]]
-    else:
-        blocked[g] = False
-    cost_vert = None
-    if args.k_unk_v is not None:   # monter / descendre vers un voxel pas franchement libre (inconnu ou peu vu) : coût en plus par m
-        Lc = vm.map[:, j_min:j_min + nj, :]
-        cost_vert = np.where((Lc <= args.seuil_occ) & (Lc >= -args.seuil_free), args.k_unk_v, 0.0)
-        if args.k_unk_v_portee > 0:   # seulement près du drone : la cible et les zones lointaines restent atteignables
-            n = int(np.ceil(args.k_unk_v_portee / vm.voxel_size))
-            loin = np.ones(cost_vert.shape, bool)
-            loin[max(s[0] - n, 0):s[0] + n + 1, :, max(s[2] - n, 0):s[2] + n + 1] = False
-            cost_vert[loin] = 0.0
-    prec = _PREC[0] if (_PREC[0] is not None and _PREC[0].max(axis=0).tolist() < list(blocked.shape)) else None
-    cout = biais_chemin(cost_extra, prec, args.hysteresis)
-    if cand is None:
-        path = astar(blocked, cout, s, g, vm.voxel_size, w=args.w, cost_vert=cost_vert)
-    else:
-        path = None
-        for g2 in cand:
-            path = astar(blocked, cout, s, g2, vm.voxel_size, w=args.w, cost_vert=cost_vert)
-            if path is not None:
-                if g2 != tuple(g) and not _PREC_REPLI[0]:   # trace (une fois par vol) du premier repli de cible
-                    _PREC_REPLI[0] = True
-                    print(f"  [cible-repli] voxel cible remplacé, à {vm.voxel_size * np.linalg.norm(np.subtract(g2, g)):.2f} m de la cible", flush=True)
-                g = g2
-                break
-    _PREC[0] = None if path is None else np.array(path)
-    t2 = time.perf_counter()
-    info = dict(t_classify=t1 - t0, t_astar=t2 - t1, n_blocked=int(blocked.sum()), start=s, goal=g,
-                shape=blocked.shape, grid=grid_follow)
-    if path is None:
-        return None, info
-    idx = np.array(path)
-    ii = tuple(idx.T)
-    info["libre"] = libre[ii]
-    info["dist"] = dist[ii]
-    idx[:, 1] += j_min
-    return vm.idx_to_world(idx), info
 
 
 def vio_yaw_deg(vio):
@@ -370,6 +172,12 @@ def main():
     ap.add_argument("--ratio", type=float, default=0.6)
     ap.add_argument("--sgbm-bord", type=int, default=12,
                     help="SGBM : invalide les pixels à moins de N px d'un saut de disparité (voxels fantômes) ; 0 = désactivé")
+    ap.add_argument("--sgbm-pad", action=argparse.BooleanOptionalAction, default=True,
+                    help="SGBM : ajoute ndisp colonnes à gauche pour estimer aussi la bande gauche de l'image")
+    ap.add_argument("--mix-prio", action=argparse.BooleanOptionalAction, default=True,
+                    help="mélangeur moteurs : le lacet cède la place à la poussée et au roulis/tangage (désaturation)")
+    ap.add_argument("--realisme", default=None,
+                    help="rendu réaliste : liste parmi " + ",".join(realisme.OPTIONS) + ", ou « tout », « aucun » (défaut : tout sauf distorsion)")
     ap.add_argument("--sgbm-ndisp", type=int, default=256,
                     help="disparités SGBM en px pleine résolution (profondeur min = f B / ndisp : 128 -> 0,79 m, 256 -> 0,40 m)")
     ap.add_argument("--sgbm-saut", type=float, default=0.10, help="saut = (max - min) > saut x max dans la fenêtre")
@@ -409,7 +217,7 @@ def main():
                     help="cible bloquée ou sans chemin : viser le voxel libre atteignable le plus proche de la cible (<= --cible-rayon)")
     ap.add_argument("--cible-rayon", type=float, default=1.0, help="rayon (m) du repli de cible")
     ap.add_argument("--hysteresis", type=float, default=0.15,
-                    help="surcoût hors d'un couloir de ~0,8 m autour du chemin précédent (c17b869 : 0.15) ; 0 = non")
+                    help="surcoût hors d'un couloir de ~0,8 m autour du chemin précédent ; 0 = non")
     ap.add_argument("--k-prox", type=float, default=8.0)
     ap.add_argument("--d-secu", type=float, default=1.5)
     ap.add_argument("--seuil-free", type=float, default=0.6,
@@ -441,14 +249,19 @@ def main():
     use_true = args.pose == "vraie"
 
     dt_img, dt_vid, dt = 1.0 / args.img_par_s, 1.0 / args.fps, args.dt_phys
-    if abs(dt / sim.mujoco_flight.TIMESTEP - round(dt / sim.mujoco_flight.TIMESTEP)) > 1e-6 or dt < sim.mujoco_flight.TIMESTEP:
-        raise SystemExit(f"--dt-phys doit être un multiple de {sim.mujoco_flight.TIMESTEP * 1000:g} ms (pas MuJoCo), sinon l'IMU simulé est faux")
+    if abs(dt / mujoco_flight.TIMESTEP - round(dt / mujoco_flight.TIMESTEP)) > 1e-6 or dt < mujoco_flight.TIMESTEP:
+        raise SystemExit(f"--dt-phys doit être un multiple de {mujoco_flight.TIMESTEP * 1000:g} ms (pas MuJoCo), sinon l'IMU simulé est faux")
     if args.save is None:
         args.save = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "sorties", "vol", args.env)
     os.makedirs(args.save, exist_ok=True)
 
+    mujoco_flight.MIX_PRIO = args.mix_prio
     ctx, window = make_hidden_context()
     scene = sim.Scene(ctx, maze_seed=args.seed)
+    if args.realisme is not None:
+        on = realisme.parse_options(args.realisme)
+        for k in realisme.OPTIONS:
+            scene.fx.options[k] = k in on
     mode = sim.ENV_NAMES[args.env]
     scene.building_mode = mode
     if mode == sim.ENV_FOREST:
@@ -483,6 +296,7 @@ def main():
     else:
         front = FrontEnd(K, n_max=args.n_points, min_dist=args.dist_min, klt=make_klt(args), ransac=not args.no_ransac)
     perceive = perceive_flot if args.front == "flot" else perceive_vio
+    planif = Planificateur(args)
     flot_tt = []
     vio = VIO(K, R_bc, p_bcL, p_bcR, R_wb, p_b, drone.velocity, fenetre=args.fenetre,
               kf_parallaxe=args.kf_parallaxe, iters=args.vio_iters, front=front, schur=args.schur,
@@ -502,10 +316,10 @@ def main():
 
     print(f"\n=== voler : env={args.env} seed={args.seed}, {args.W}x{args.H}, {args.img_par_s:g} img/s, "
           f"v_max {follow_eff['v_max']:g} m/s, pose {'VRAIE (VIO observatrice)' if use_true else 'VIO'}")
-    print(f"  VIO : " + (f"flot DIS {args.flot_preset} (aller-retour {args.flot_fb:g} px), points à fort gradient, disparité SGBM"
+    print("  VIO : " + (f"flot DIS {args.flot_preset} (aller-retour {args.flot_fb:g} px), points à fort gradient, disparité SGBM"
                          if args.front == "flot" else "KLT OpenCV, coins de Harris, ZNCC") + f", {args.n_points} points, fenêtre {args.fenetre} images clés, "
           f"IMU {1 / dt:g} Hz {f'bruit relatif {args.bruit_imu:g}' if args.bruit_imu else 'parfait' if not (args.gyro_bruit or args.acc_bruit) else f'bruit gyro {args.gyro_bruit:g} acc {args.acc_bruit:g}'}")
-    print(f"  carte : " + (f"{args.stereo} seule" if args.front == "flot" else "coins" + ("" if args.stereo == "coins" else f" + {args.stereo}"))
+    print("  carte : " + (f"{args.stereo} seule" if args.front == "flot" else "coins" + ("" if args.stereo == "coins" else f" + {args.stereo}"))
           + ("" if args.stereo == "coins" else f" jusqu'à {min(args.portee_dense, args.portee):g} m (min {args.min_pts_dense} px par voxel)"))
     print("  follow : " + ", ".join(f"{k}={v:g}" if isinstance(v, (int, float)) else f"{k}={v}" for k, v in follow_eff.items()))
     print(f"  départ {np.round(p0, 1)}, cible {np.round(goal_w, 1)}, distance {np.linalg.norm(goal_w - p0):.1f} m")
@@ -555,7 +369,7 @@ def main():
             vm.integrate(P_w, C, max_range=args.portee, max_par_frame=args.max_par_frame)
             t[5] = time.perf_counter() - t0
             if it % max(1, args.astar_tous) == 0 or path_w is None:
-                path_w, info = plan(vm, pos_e, goal_w, args)
+                path_w, info = planif.plan(vm, pos_e, goal_w)
                 libre, dist_obs, grid_f = info.get("libre"), info.get("dist"), info.get("grid")
                 t[6], t[7] = info["t_classify"], info["t_astar"]
             # sinon (--astar-tous N) : on garde le chemin de la dernière planification
@@ -674,7 +488,6 @@ def main():
     # --- bilan vol ------------------------------------------------------------
     times, traj, traj_est = np.array(times), np.array(traj), np.array(traj_est)
     T = times[1:] if len(times) > 1 else times
-    tot = T[:, 1:].sum(axis=1)                 # vision sans la capture (rendu simulé, absent sur un vrai drone)
     dist_parc = float(np.sum(np.linalg.norm(np.diff(traj, axis=0), axis=1)))
     print(f"\n  Bilan : {status} à t = {t_sim:.1f} s simulées ({len(times)} images traitées)")
     print(f"  distance parcourue {dist_parc:.1f} m, distance finale (vraie) à la cible {np.linalg.norm(goal_w - traj[-1]):.1f} m")
@@ -712,7 +525,7 @@ def main():
     cols.append(("TOTAL réel / image", tot_all))
     ref = np.median(tot_all)
     vt = np.array([[float(r[-2]), float(r[-1])] for r in vio_rows[1:]]) if len(vio_rows) > 1 else np.zeros((1, 2))
-    lines = [f"  Récap des temps par image traitée, première image exclue (ms) :",
+    lines = ["  Récap des temps par image traitée, première image exclue (ms) :",
              f"    {'étape':<36s} {'médiane':>9s} {'moyenne':>9s} {'max':>9s} {'% total méd.':>13s}"]
     for n, c in cols:
         lines.append(f"    {n:<36s} {1000 * np.median(c):9.1f} {1000 * c.mean():9.1f} {1000 * c.max():9.1f} {100 * np.median(c) / ref:12.0f} %")

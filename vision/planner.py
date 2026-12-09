@@ -283,7 +283,7 @@ def _astar_numba(blocked, cost_extra, start_idx, goal_idx, voxel_size, w, cost_v
     return [tuple(int(v) for v in r) for r in out]
 
 
-# ---- hystérésis entre deux replanifications (porté de c17b869, cameras-360) ----
+# ---- hystérésis entre deux replanifications ----
 
 def biais_chemin(cost_extra, prec, k_hyst=0.15, rayon=4):
     """+ k_hyst sur les voxels à plus de `rayon` voxels (Tchebychev) du chemin précédent `prec` (indices (N, 3)).
