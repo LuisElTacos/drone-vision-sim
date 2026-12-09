@@ -4,6 +4,25 @@ Simulation de drone en Python (moderngl + MuJoCo) pour le projet du cours CSC_51
 
 Rapport : [rapport/rapport.pdf](rapport/rapport.pdf).
 
+<p align="center">
+  <a href="rapport/teaser.mp4"><img src="rapport/figures/readme/teaser.gif" width="720" alt="Teaser : vol en ville, profondeur stéréo, carte de voxels et chemin A*"></a>
+  <br><em>Teaser (13 s, ville) : caméra, profondeur SGBM, carte de voxels et chemin A* vers la cible. <a href="rapport/teaser.mp4">Vidéo MP4</a>.</em>
+</p>
+
+## En images
+
+| | |
+|:---:|:---:|
+| <img src="rapport/figures/readme/foret_suivi.jpg" width="420"> | <img src="rapport/figures/readme/ville_aerien.jpg" width="420"> |
+| Vol autonome en forêt | Vol autonome en ville (cible : boule verte) |
+| <img src="rapport/figures/readme/foret_stereo.jpg" width="420"> | <img src="rapport/figures/readme/ville_stereo.jpg" width="420"> |
+| Caméra gauche et profondeur stéréo (SGBM) en forêt | Caméra gauche et profondeur stéréo en ville |
+
+<p align="center">
+  <img src="rapport/figures/readme/ville_voxels.jpg" width="720">
+  <br><em>Carte de voxels occupés construite en vol (couleur : distance au drone) et chemin A* jusqu'à la cible.</em>
+</p>
+
 ## Installation
 
 ```bash
