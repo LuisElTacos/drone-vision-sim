@@ -10,7 +10,8 @@ Figures écrites (celles dont les données existent) :
   reussite_versions.png  taux de réussite par version et environnement, intervalle de Wilson à 95 %
   causes_echec.png       causes d'échec par version (barres empilées, en nombre de vols)
   erreur_vio.png         RMSE et erreur finale de la VIO / distance parcourue, par environnement (boîtes)
-  temps_calcul.png       temps médian par étape de la chaîne (ms par image, hors rendu)
+  temps_calcul.png       temps médian par étape de la chaîne (ms par image, hors rendu) ; point : 90e centile du
+                         temps total par image, toutes les images des vols de l'environnement réunies
   resume.md              tableau des mêmes chiffres
 Rien n'est lancé : le script lit seulement des fichiers.
 """
@@ -132,13 +133,15 @@ def stats_vio(runs, version):
         P = np.array([[float(x[k]) for k in ("x", "y", "z")] for x in r])
         e = np.array([float(x["err_pos_m"]) for x in r])
         L = float(np.linalg.norm(np.diff(P, axis=0), axis=1).sum())
-        T = {}
+        T, tot = {}, []
         ft = os.path.join(runs, d, "temps.csv")
         if os.path.exists(ft):
             with open(ft, encoding="utf8") as fh:
                 t = list(csv.DictReader(fh, delimiter=";"))[1:]
             T = {k: float(np.median([float(x[k]) for x in t])) for k, _ in ETAPES + (("total_ms", ""),) if t and k in t[0]}
-        out[env].append(dict(nom=d, rmse=100 * math.sqrt((e ** 2).mean()), derive=100 * e[-1] / max(L, 1e-6), L=L, T=T))
+            tot = [float(x["total_ms"]) for x in t] if t and "total_ms" in t[0] else []
+        out[env].append(dict(nom=d, rmse=100 * math.sqrt((e ** 2).mean()), derive=100 * e[-1] / max(L, 1e-6), L=L, T=T,
+                             tot=tot))
     return out
 
 
@@ -174,10 +177,15 @@ def fig_temps(st, sortie):
             ax.barh(i, v, left=g, color=c, label=nom if i == 0 else None)
             g += v
         ax.text(g + 3, i, f"{g:.0f} ms", va="center", fontsize=9)
+        tot = [v for x in st[e] for v in x["tot"]]       # temps total de chaque image (hors rendu), tous vols réunis
+        if tot:
+            p90 = float(np.percentile(tot, 90))
+            ax.plot(p90, i, "o", color="#111", ms=5, zorder=3)   # expliqué dans la légende de la figure
+            ax.text(p90, i + 0.3, f"{p90:.0f}", ha="center", fontsize=8)
     ax.axvline(1000 / BUDGET_IMG_S, color="#111", ls="--", lw=1)
     ax.text(1000 / BUDGET_IMG_S, len(envs) - 0.45, f" budget {BUDGET_IMG_S:g} img/s", fontsize=8)
     ax.set_yticks(range(len(envs)), [NOM_ENV[e] for e in envs])
-    ax.set_xlabel("temps médian par image (ms, hors rendu)")
+    ax.set_xlabel("temps par image (ms, hors rendu)")
     ax.legend(frameon=False, fontsize=7.5, ncol=6, loc="upper center", bbox_to_anchor=(0.45, -0.28))
     fig.tight_layout()
     fig.savefig(os.path.join(sortie, "temps_calcul.png"), dpi=200)
