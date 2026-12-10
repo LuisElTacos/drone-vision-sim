@@ -73,7 +73,7 @@ def architecture():
     s = Svg(1500, 836)
     # ---------------- rangée du haut : capteurs -> front-end -> VIO ----------------
     s.zone(22, 50, 210, 350, GRIS, "Capteurs")
-    s.boite(40, 105, 175, 78, ["Caméras stéréo", "865 × 650 px, B = 18 cm", "6 images / s"], GRIS)
+    s.boite(40, 105, 175, 78, ["Caméras stéréo", "865 × 650 px, B = 18 cm", "8 images / s"], GRIS)
     s.boite(40, 287, 175, 78, ["IMU", "gyromètre + accéléromètre", "100 Hz, bruit 5 %"], GRIS)
 
     s.zone(255, 50, 470, 350, BLEU, "Prétraitement (front-end)")
@@ -114,7 +114,7 @@ def architecture():
     s.fleche([(928, 172), (928, 200)])
     s.fleche([(1088, 242), (1130, 242)])
     s.fleche([(1235, 207), (1235, 130), (1088, 130)], coul=VIOLET, label="oui", lpos=(1243, 170), ancre="start")
-    s.boite(768, 325, 320, 58, ["Pose estimée de l'image (6 Hz)", "R, p, v de l'état le plus récent"], VIOLET, taille=12)
+    s.boite(768, 325, 320, 58, ["Pose estimée de l'image (8 Hz)", "R, p, v de l'état le plus récent"], VIOLET, taille=12)
     s.boite(1130, 325, 330, 58, ["Propagation par l'IMU", "pose à 100 Hz entre deux images"], VIOLET, taille=12)
     s.fleche([(928, 284), (928, 325)])
     s.fleche([(1088, 354), (1130, 354)])
@@ -175,7 +175,7 @@ def architecture():
 def controle():
     s = Svg(1500, 560)
     s.zone(20, 40, 640, 490, ROUGE, "Suivi du chemin : follow(), 100 Hz (vision/follow.py)")
-    s.boite(40, 85, 270, 76, ["Entrées", "chemin A* (6 Hz), libre[k], dist[k]", "position et lacet estimés (VIO)"], NOIR, taille=11.8)
+    s.boite(40, 85, 270, 76, ["Entrées", "chemin A* (8 Hz), libre[k], dist[k]", "position et lacet estimés (VIO)"], NOIR, taille=11.8)
     s.boite(370, 85, 270, 76, ["1. Point visé", "point du chemin le plus proche,", "puis 1,3 m plus loin"], ROUGE, taille=11.8)
     s.boite(40, 195, 270, 140, ["2. Norme de la vitesse", "v = min(v_max, v_sûr, v_prox, v_courbe)",
                                "v_sûr = √(2a (d_libre − 0,8))", "v_prox selon la distance aux obstacles",
