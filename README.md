@@ -51,7 +51,7 @@ Options principales :
 | `--seed N` | 0 | graine de l'environnement et du bruit IMU |
 | `--pose vio\|vraie` | `vio` | pose utilisée pour la carte et la commande |
 | `--front flot\|coins` | `flot` | front-end VIO : flot DIS + SGBM, ou ancienne version Harris + KLT + ZNCC |
-| `--img-par-s` | 6 | images traitées par seconde simulée |
+| `--img-par-s` | 8 | images traitées par seconde simulée |
 | `--duree` | 90 | durée simulée max (s) |
 | `--no-video` | non | ne pas écrire la vidéo |
 | `--save DIR` | `sorties/vol/<env>/` | dossier de sortie |
