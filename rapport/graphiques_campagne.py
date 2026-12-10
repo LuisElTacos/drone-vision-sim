@@ -88,7 +88,7 @@ def fig_reussite(vols, ordre, sortie):
     ax.set_ylabel("vols réussis (%)")
     ax.set_ylim(0, 105)
     ax.legend(frameon=False, ncol=len(envs), loc="upper center", bbox_to_anchor=(0.5, -0.12), fontsize=9)
-    ax.set_title("Taux de réussite (IC de Wilson à 95 %)", fontsize=10)
+    ax.set_title("Taux de réussite", fontsize=10)
     fig.tight_layout()
     fig.savefig(os.path.join(sortie, "reussite_versions.png"), dpi=200)
     plt.close(fig)
