@@ -32,6 +32,13 @@ def follow(path_w, libre, dist, pos, yaw_deg, goal_w, v_max=4.5, lookahead=1.3, 
       marge_front : distance gardée avant le premier voxel bloqué touché par le rayon (m) ; blocked est déjà gonflé
       a_lat       : poids de v_prox dans [0, 1] (0 : ignoré, 1 : pleine limite), tous les obstacles autour
       a_front     : poids de v_front dans [0, 1], seulement les obstacles en face
+      a_lat_max   : accélération latérale max (m/s²) pour la limite de courbure ; 0 = désactivée
+      yaw_cos2    : sans align_k, vitesse multipliée par cos² (au lieu de cos) de l'erreur de lacet
+      courbure_lisse : courbure calculée sur le chemin lissé (moyenne glissante sur ~1 m)
+      align_k, align_d : vitesse multipliée par cos(erreur de lacet)^(1 + align_k f), f passant de 0 à 1 quand la
+                    distance à l'obstacle le plus proche passe de align_d à 0 ; align_k = 0 : cos (ou cos²) seul
+      yaw_lent, yaw_v_ref : vitesse de lacet bornée à yaw_lent deg/s à l'arrêt, puis jusqu'à yaw_rate_max à partir de
+                    yaw_v_ref m/s commandés en horizontal ; 0 = pas de borne
 
     Sortie
       cmd_velocity : (3,) [v_avant, v_droite, v_haut] en repère drone (m/s), à passer à drone.update
@@ -40,15 +47,20 @@ def follow(path_w, libre, dist, pos, yaw_deg, goal_w, v_max=4.5, lookahead=1.3, 
     Principe
       1. point le plus proche de pos sur le chemin (indice i)
       2. point visé = point à `lookahead` m le long du chemin depuis i
-      3. vitesse = min(v_max, v_sur, v_prox, v_cible) :
+      3. vitesse = min(v_max, max(v_sur, v_min), v_prox, v_courbe) :
            v_sur   = sqrt(2 a (d_libre - marge)), d_libre = longueur libre connue devant le long du chemin
-                     (pas de limite si le chemin est libre jusqu'au bout)
-           v_prox  = max(v_prox_min, v_max * clip(dist[i] / d_secu, 0, 1)), ralentit près des obstacles
-           v_cible = sqrt(2 a d_cible), s'arrête sur la cible
+                     (pas de limite si le chemin est libre jusqu'au bout ; v_min en est le plancher)
+           v_prox  = max(v_prox_min, v_max * clip(dist[i] / d_secu, 0, 1)), ralentit près des obstacles,
+                     appliquée avec le poids a_lat : v_max - a_lat (v_max - v_prox)
+           v_courbe = sqrt(a_lat_max / courbure max des 3 m suivants) (si a_lat_max > 0)
       4. lacet visé = direction horizontale vers le point visé ; yaw_rate = k_yaw * erreur, borné
-      5. vitesse multipliée par max(cos(erreur de lacet), 0) : le drone regarde là où il va
-      6. passage repère monde -> repère drone (avant, droite, haut)
+      5. vitesse dirigée vers le point visé (composante verticale bornée à v_up_max), multipliée par
+         max(cos(erreur de lacet), 0)^(1 + align_k f) : le drone regarde là où il va, d'autant plus près d'un obstacle
+      6. passage repère monde -> repère drone (avant, droite, haut) ; rayon "avant" : v_avant bornée par la
+         distance de freinage jusqu'au premier voxel bloqué de la grille gonflée, avec le poids a_front ;
+         vitesse de lacet bornée par yaw_lent à basse vitesse
       7. pas de chemin : vitesse nulle, rotation lente sur place pour explorer
+      L'arrêt sur la cible n'est pas géré ici : le vol s'arrête quand la position estimée est à moins de 1 m.
     """
     
     if path_w is None or len(path_w) < 2:
@@ -79,7 +91,7 @@ def follow(path_w, libre, dist, pos, yaw_deg, goal_w, v_max=4.5, lookahead=1.3, 
     d_libre = longueur[n]
     if len(bad):                                                # un point non libre devant : on garde la marge
         v_sur = math.sqrt(2.0 * a_frein * max(d_libre - marge, 0.0))
-    else:                                                       # libre jusqu'au bout du chemin : v_cible gère l'arrêt
+    else:                                                       # libre jusqu'au bout du chemin : pas de limite
         v_sur = math.inf
     v_prox = max(v_prox_min, v_max * float(np.clip(dist[i] / d_secu, 0.0, 1.0)))   # plancher absolu 
     v_prox = v_max - a_lat * (v_max - v_prox)                  # poids : interpolation entre v_max et v_prox

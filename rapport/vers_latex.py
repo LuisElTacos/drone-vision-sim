@@ -2,6 +2,9 @@
 
     python rapport/vers_latex.py rapport/pres.py rapport/rapport.tex     (pandoc requis)
     cd rapport ; pdflatex rapport.tex ; pdflatex rapport.tex
+
+Attention : rapport.tex a depuis été retouché à la main (tableaux flottants, largeurs des figures, [H]) ;
+le régénérer avec ce script perd ces retouches. Reporter plutôt les changements de texte à la main dans les deux.
 """
 import re, subprocess, sys
 src = open(sys.argv[1], encoding="utf8").read()

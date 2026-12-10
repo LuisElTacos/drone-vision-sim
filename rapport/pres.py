@@ -53,7 +53,7 @@ La figure 2 donne la structure du système. À chaque image, la vision stéréo 
 
 <figure><img src="figures/structure.png"><figcaption>Figure 2. Structure simplifiée du système.</figcaption></figure>
 
-Cette première version reste disponible (`scripts/voler.py --front coins`) et sert de point de comparaison en section III.2.
+Cette première version reste disponible (`scripts/voler.py --front coins --stereo coins --pose vraie`), et sa stéréo sert de point de comparaison en section III.2.
 
 **Détection de coins** 
 
@@ -201,7 +201,7 @@ r"""
 
 Le chemin de l'A\* est une suite de centres de voxels, recalculée à chaque image traitée. La commande, elle, est envoyée toutes les 10 ms, et les moteurs sont recalculés toutes les 2 ms. La figure 5 détaille les deux étages qui font le lien.
 
-<figure><img src="figures/controle.png"><figcaption>Figure 5. Chaîne de contrôle : suivi du chemin (vision/follow.py) puis contrôleur de vol en cascade (mujoco_flight.py).</figcaption></figure>
+<figure><img src="figures/controle.png"><figcaption>Figure 5. Chaîne de contrôle : suivi du chemin (vision/follow.py) puis contrôleur de vol en cascade (dynamique/mujoco_flight.py).</figcaption></figure>
 
 **Suivi du chemin (100 Hz).** La fonction `follow` reçoit le dernier chemin, deux informations par point du chemin (le voxel est-il franchement libre ? à quelle distance est l'obstacle le plus proche ?), la position et le lacet estimés par la VIO, propagés par l'IMU depuis la dernière image. Elle renvoie une vitesse voulue dans le repère du drone et une vitesse de lacet.
 
@@ -223,7 +223,7 @@ Sans chemin, la vitesse voulue est nulle et le drone tourne sur lui-même à 30 
 
 $$\tau = -K_R\,J e_R - K_\omega\,J\omega + \omega \times J\omega, \qquad e_R = \tfrac12 (R_d^\top R - R^\top R_d)^\vee,$$
 
-où $J$ est la matrice d'inertie. Un mélangeur répartit enfin la poussée totale et les couples entre les quatre moteurs ; quand l'un d'eux sature, il sacrifie d'abord le couple de lacet, le moins urgent (`MIX_PRIO`). Ce contrôleur utilise l'état vrai de MuJoCo, comme le ferait le contrôleur embarqué d'un drone réel avec ses propres capteurs ; la vision n'agit que par la vitesse et le lacet voulus.
+où $J$ est la matrice d'inertie. Un mélangeur répartit enfin la poussée totale et les couples entre les quatre moteurs ; quand l'un d'eux sature, il sacrifie d'abord le couple de lacet, le moins urgent (option `--mix-prio`, active par défaut). Ce contrôleur utilise l'état vrai de MuJoCo, comme le ferait le contrôleur embarqué d'un drone réel avec ses propres capteurs ; la vision n'agit que par la vitesse et le lacet voulus.
 
 La figure 6 rassemble les blocs décrits dans cette partie : c'est la chaîne finale, celle des réglages par défaut de `scripts/voler.py`.
 
@@ -253,7 +253,7 @@ Les deux stéréos sont appliquées aux mêmes images : 100 par environnement, p
 | Objets fins détectés | – | – | – | 21 % | 70 % | 3 % | 43 % | 86 % | 6 % |
 | Temps par image (ms) | 34 | 21 | 56 | 35 | 22 | 59 | 34 | 22 | 58 |
 
-<p class="legende">Tableau 1. Stéréo sur 100 images prises en vol par environnement (10 vols, 11 en ville), comparée au z-buffer. F : SGBM filtrée (12 px, 0,10) ; B : SGBM sans filtre ; H : Harris (3000 coins au plus, appariement ZNCC, II.1). Pixels mesurés : part des pixels à moins de 18 m qui reçoivent une profondeur ; l'erreur supérieure à 10 % porte sur les pixels estimés à moins de 18 m ; l'erreur de disparité porte sur les pixels mesurés par les trois méthodes, où F et B coïncident. Un objet fin est détecté si au moins 5 de ses pixels ont une profondeur juste à 10 % près. Temps mesurés sur un PC, un calcul à la fois (médiane par image).</p>
+<p class="legende">Tableau 1. Stéréo sur 100 images prises en vol par environnement (10 vols, 11 en ville), comparée au z-buffer. F : SGBM filtrée (12 px, 0,10) ; B : SGBM sans filtre ; H : Harris (3000 coins au plus, appariement ZNCC, II.1). Pixels mesurés : part des pixels à moins de 18 m qui reçoivent une profondeur ; l'erreur supérieure à 10 % porte sur les pixels estimés à moins de 18 m ; l'erreur de disparité porte sur les pixels mesurés par les trois méthodes, où F et B coïncident. Un objet fin est détecté si au moins 5 de ses pixels ont une profondeur juste à 10 % près. Temps mesurés sur un PC, un calcul à la fois (médiane par image) ; autre machine qu'en III.5.</p>
 </div>
 
 À pixels égaux, Harris est un peu plus précis (erreur médiane de 0,24 à 0,26 px, contre 0,29 à 0,34 px pour SGBM), mais SGBM a un peu plus souvent une erreur inférieure à 1 px. La différence essentielle est la couverture. Les coins mesurent moins de 1 % des pixels et manquent presque tous les objets fins (3 % en forêt, 6 % en ville), alors que SGBM sans filtre en retrouve 70 % en forêt et 86 % en ville (figure 7).
@@ -289,11 +289,11 @@ Le tableau 2 et la figure 8 retracent la lignée des versions du planificateur. 
 
 En forêt et en ville, toutes les versions réussissent au moins 46 vols sur 50 : les règles ajoutées visent les murs troués, où se concentrent les échecs. Le saut principal vient de `r-unk` (C) : porter seul le coût de l'inconnu à 2 ne change rien (8 vols sur 50, comme la base). Dans la base, 35 des 42 échecs sont des immobilisations dans une poche en cul-de-sac (figure 9) : le drone s'y engage tôt, découvre le fond, puis n'en ressort plus. Avec `r-unk`, l'inconnu qui longe les murs devient interdit et le drone entre beaucoup plus rarement dans ces poches. Dans les poches restantes, le chemin sortait par le plafond ou le sol, jamais observés puisque les caméras regardent devant : c'est ce que corrige le coût vertical (F). Le repli de cible règle enfin les graines où la cible, placée 2,5 m derrière le dernier mur, était enfermée par les voxels gonflés de ce mur. Passer de $w = 2$ à $w = 3$ coûte trois vols dans les murs et deux en forêt, mais divise le temps de l'A\* par deux à cinq (III.5) : nous avons retenu ce compromis. Les quatre variantes du bas du tableau font toutes moins bien que G dans les murs ; en forêt et en ville, elles restent à trois vols de G au plus, ce qui reste dans le bruit d'une campagne à l'autre.
 
-Avec 50 vols, l'intervalle de confiance reste large (65 à 87 % pour G dans les murs), et deux vols identiques peuvent diverger : l'ordre des calculs parallèles (SGBM, DIS, numba) change les arrondis, et la boucle fermée amplifie ces écarts. D'une campagne à l'autre, nous avons mesuré un écart de deux à trois vols, et des valeurs voisines de $w$ le confirment (37 vols sur 50 dans les murs avec $w = 2{,}75$, 39 avec 3, 37 avec 4). Plusieurs variantes testées ensuite (anti-stagnation, recul, portée réduite à 15 m) n'ont pas fait mieux que ce bruit de façon convaincante et n'ont pas été retenues.
+Avec 50 vols, l'intervalle de confiance reste large (65 à 87 % pour G dans les murs), et deux vols identiques peuvent diverger : l'ordre des calculs parallèles (SGBM, DIS, numba) change les arrondis, et la boucle fermée amplifie ces écarts. D'une campagne à l'autre, nous avons mesuré un écart de deux à trois vols, et des valeurs voisines de $w$ le confirment (37 vols sur 50 dans les murs avec $w = 2{,}75$, 39 avec 3, 37 avec 4). Plusieurs variantes testées auparavant sur 40 graines des murs (anti-stagnation, recul, portée réduite à 15 m) n'ont pas fait mieux que ce bruit de façon convaincante et n'ont pas été retenues.
 
 <figure><img src="figures/causes_echec.png" style="width:70%"><figcaption>Figure 9. Causes d'échec dans les murs troués selon la version (en nombre de vols, sur 50).</figcaption></figure>
 
-Les onze échecs de G dans les murs sont des vols trop longs (7) ou des immobilisations (4), sans aucun contact : le drone reste coincé dans une poche de murs, ou tourne face à un mur trop proche, sur lequel SGBM ne mesure presque rien ; la VIO, privée de points stéréo, dérive alors de plusieurs mètres (III.4). En forêt, les trois échecs sont des fausses arrivées : la VIO a dérivé et le drone s'arrête à environ 2 m de la cible. L'unique échec en ville est une immobilisation. Avec la pose vraie à la place de la VIO, G ($w = 2$) réussit autant de vols dans les murs (42 sur 50) et tous en forêt et en ville : les échecs des murs viennent de la carte et du planificateur, pas de la localisation. Aucun contact n'a été compté sur l'ensemble de ces campagnes (environ 1600 vols). Ce compteur ne voit toutefois que les interpénétrations : nous avons observé quelques vols où le drone pousse contre un mur à moins de 2 cm sans que le contact soit compté.
+Les onze échecs de G dans les murs sont des vols trop longs (7) ou des immobilisations (4), sans aucun contact : le drone reste coincé dans une poche de murs, ou tourne face à un mur trop proche, sur lequel SGBM ne mesure presque rien ; la VIO, privée de points stéréo, dérive alors de plusieurs mètres (III.4). En forêt, les trois échecs sont des fausses arrivées : la VIO a dérivé et le drone s'arrête à environ 2 m de la cible. L'unique échec en ville est une immobilisation. Avec la pose vraie à la place de la VIO, G ($w = 2$) réussit autant de vols dans les murs (42 sur 50) et tous en forêt et en ville : les échecs des murs viennent de la carte et du planificateur, pas de la localisation. Aucun contact n'a été compté sur les campagnes de la lignée et des valeurs de $w$ (environ 1600 vols). Ce compteur ne voit toutefois que les interpénétrations : nous avons observé quelques vols où le drone pousse contre un mur à moins de 2 cm sans que le contact soit compté.
 
 <figure><img src="figures/vol_vslam.png"><figcaption>Figure 10. Vol en forêt avec la pose estimée : image et points suivis, vue extérieure, carte vue de dessus avec le chemin A*, la trajectoire vraie et la trajectoire estimée.</figcaption></figure>
 
@@ -317,7 +317,7 @@ Le poids $w$ de l'A\* compte beaucoup : avec $w = 2$, l'inconnu coûte 3 par mè
 
 ### IV.1. Conclusion
 
-Nous avons construit une chaîne complète, des images stéréo et de l'IMU jusqu'à la commande des moteurs, à partir des méthodes du cours : la version retenue (G) atteint la cible dans 39 vols sur 50 dans les murs troués, 47 en forêt et 49 en ville, sans aucun contact compté, en 98 à 131 ms par image, donc dans le budget de 6 images par seconde. Le passage des coins épars à SGBM filtrée pour la carte a été décisif dans les murs (de 18 à 42 vols sur 50, III.4).
+Nous avons construit une chaîne complète, des images stéréo et de l'IMU jusqu'à la commande des moteurs, à partir des méthodes du cours : la version retenue (G) atteint la cible dans 39 vols sur 50 dans les murs troués, 47 en forêt et 49 en ville, sans aucun contact compté, en 98 à 131 ms par image, donc dans le budget de 6 images par seconde. Le passage de la chaîne à coins à la chaîne finale (flot DIS, carte par SGBM filtrée) a été décisif dans les murs (de 18 à 42 vols sur 50, $w = 2$, III.4).
 
 Les échecs restants viennent surtout de la carte. Elle garde des voxels fantômes : sur quatre vols des murs examinés en détail, 27 à 37 % des voxels occupés étaient à plus de 30 cm de la vraie surface, surtout en hauteur, et ils peuvent fermer une ouverture réelle. Un voxel touché n'étant jamais effacé, ces erreurs s'accumulent, mais les effacer coûte plus cher : une variante qui les efface par les rayons libres (trois rayons suffisent) n'a réussi que 12 vols sur 40 (combinée à une portée de 15 m, qui seule ne change rien), et laisser les rayons libres abaisser les voxels positifs ne fait pas mieux (26 vols sur 50, tableau 2, V1). Enfin, pour des trajets plus longs, le temps de l'A\* croît avec la distance à la cible et la grille de voxels devient lourde.
 

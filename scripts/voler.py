@@ -1,7 +1,8 @@
 """scripts/voler.py : script de lancement du vol autonome, la pose vient d'une VIO style VINS-Fusion.
 
 Le drone ne connaît pas sa pose vraie. À chaque image traitée,
-vision/vslam.py (suivi KLT, stéréo, préintégration IMU, fenêtre glissante) estime la pose ; entre
+vision/vslam.py (suivi des points par flot DIS de vision/flot.py par défaut, stéréo, préintégration IMU, fenêtre
+glissante) estime la pose ; entre
 deux images, l'IMU simulé (vision/imu.py, bruit blanc relatif 5 % par défaut, --bruit-imu) propage l'état à chaque pas de
 commande. Cette pose estimée sert partout : triangulation -> carte de voxels, départ de l'A*,
 suivi du chemin (follow). La pose vraie (MuJoCo) ne sert qu'à initialiser la VIO et à mesurer son
@@ -112,7 +113,8 @@ def yaw_err_deg(a, b):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--env", choices=sorted(sim.ENV_NAMES), default="foret")
+    ap.add_argument("--env", choices=("murs", "foret", "ville"), default="foret",
+                    help="environnement avec une cible (batiment et vide n'en ont pas : scripts/pilotage_manuel.py)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--img-par-s", type=float, default=6.0, help="images traitées par seconde simulée")
     ap.add_argument("--dt-phys", type=float, default=0.01, help="pas de commande et de l'IMU (s) ; MuJoCo sous-échantillonne à 2 ms")
@@ -219,7 +221,8 @@ def main():
     ap.add_argument("--hysteresis", type=float, default=0.15,
                     help="surcoût hors d'un couloir de ~0,8 m autour du chemin précédent ; 0 = non")
     ap.add_argument("--k-prox", type=float, default=8.0)
-    ap.add_argument("--d-secu", type=float, default=1.5)
+    ap.add_argument("--d-secu", type=float, default=1.5,
+                    help="distance (m) aux obstacles en dessous de laquelle l'A* paie un coût de proximité et follow ralentit")
     ap.add_argument("--seuil-free", type=float, default=0.6,
                     help="L < -seuil_free = libre ; 0.6 avec val_free -0.4 : 2 rayons libres (2 images) pour dire libre")
     ap.add_argument("--seuil-occ", type=float, default=1.2,
@@ -241,7 +244,8 @@ def main():
                                        a_lat_max=args.a_lat_max or None, k_yaw=args.k_yaw, yaw_cos2=args.yaw_cos2 or None,
                                        courbure_lisse=args.courbure_lisse or None,
                                        align_k=args.align_k or None, align_d=args.align_d,
-                                       yaw_lent=args.yaw_lent or None, yaw_v_ref=args.yaw_v_ref).items() if v is not None}
+                                       yaw_lent=args.yaw_lent or None, yaw_v_ref=args.yaw_v_ref,
+                                       d_secu=args.d_secu).items() if v is not None}
     if args.rayon_follow is not None:
         follow_kw["rayon"] = None if args.rayon_follow == "aucun" else args.rayon_follow
     follow_eff = {**FOLLOW_DEF, **follow_kw}

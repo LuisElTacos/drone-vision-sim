@@ -5,7 +5,7 @@ import moderngl
 
 
 def make_hidden_context():
-    """Contexte OpenGL 3.3 dans une fenêtre glfw cachée (comme scene.py, sans affichage)."""
+    """Contexte OpenGL 3.3 dans une fenêtre glfw cachée (comme la fenêtre de scripts/pilotage_manuel.py, mais invisible)."""
     if not glfw.init():
         raise SystemExit("Impossible d'initialiser GLFW")
     glfw.window_hint(glfw.CONTEXT_VERSION_MAJOR, 3)

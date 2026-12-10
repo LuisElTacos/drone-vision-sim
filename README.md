@@ -47,7 +47,7 @@ Options principales :
 
 | Option | Défaut | Rôle |
 |---|---|---|
-| `--env murs\|foret\|ville\|batiment\|vide` | `foret` | environnement (`batiment` et `vide` n'ont pas de cible) |
+| `--env murs\|foret\|ville` | `foret` | environnement (`batiment` et `vide`, sans cible, ne sont disponibles qu'en pilotage manuel) |
 | `--seed N` | 0 | graine de l'environnement et du bruit IMU |
 | `--pose vio\|vraie` | `vio` | pose utilisée pour la carte et la commande |
 | `--front flot\|coins` | `flot` | front-end VIO : flot DIS + SGBM, ou ancienne version Harris + KLT + ZNCC |
@@ -70,7 +70,7 @@ Sans écran (serveur Linux) : `xvfb-run -a python scripts/voler.py ...`.
 python scripts/pilotage_manuel.py --env murs --seed 0
 ```
 
-Options : `--env`, `--seed`, `--realisme`.
+Options : `--env` (`murs`, `foret`, `ville`, `batiment`, `vide`), `--seed`, `--realisme`.
 
 | Touche | Action |
 |---|---|
@@ -107,7 +107,7 @@ dynamique/
   collision.py               formes de collision des environnements
 vision/
   flot.py                    front-end VIO par flot DIS (défaut)
-  vslam.py                   VIO : front-end coins + KLT, fenêtre glissante (Levenberg-Marquardt + Schur)
+  vslam.py                   VIO : préintégration, fenêtre glissante (Levenberg-Marquardt + Schur) ; ancien front-end coins + KLT
   imu.py                     IMU simulé et préintégration
   stereo_dense.py            disparité SGBM et filtre des bords
   corners.py, klt.py, matching.py, triangulation.py

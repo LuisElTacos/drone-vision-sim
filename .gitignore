@@ -21,3 +21,6 @@ assets/ville/*
 
 # Sorties des vols (voler.py)
 sorties/
+
+# PDF HTML du rapport (python rapport/pres.py), le rapport de référence est rapport/rapport.pdf
+rapport/pres.pdf

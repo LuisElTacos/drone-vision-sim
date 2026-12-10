@@ -1,6 +1,10 @@
-"""Squelette à trous du front-end VIO (FrontEnd). À compléter, puis comparer à vslam.py (référence).
-Ordre conseillé : A (RANSAC F) -> B (suivi) -> C (renouvellement) -> D (stéréo) -> E (assemblage).
-Chaque brique se teste seule : A sur des points synthétiques, B/C/D sur une paire d'images du simulateur.
+"""vision/vslam.py : odométrie visuelle-inertielle stéréo inspirée de VINS-Mono / VINS-Fusion.
+
+FrontEnd : suivi des points de la caméra gauche (KLT recalé par le gyro, RANSAC sur la matrice fondamentale),
+renouvellement par coins de Harris, stéréo par ZNCC le long des lignes (ancienne chaîne, --front coins ; la chaîne
+par défaut utilise vision/flot.py:FrontEndFlot, qui hérite de cette classe).
+VIO : préintégration IMU, fenêtre glissante d'images clés, Levenberg-Marquardt avec élimination des points par
+complément de Schur, rejet des aberrants, choix des images clés.
 """
 
 import time
@@ -340,7 +344,7 @@ class FrontEnd:
         self.n_prev = self.n_klt = 0
 
     def predict(self, R_cc):
-        """B1. Prédiction des points dans l'image t par l'homographie de rotation H = K R_cc K^-1
+        """Prédiction des points dans l'image t par l'homographie de rotation H = K R_cc K^-1
         (le gyro donne R_cc, rotation caméra t-1 -> t). Retourne (N,2). Si R_cc est None : self.pts.
         """
         # coordonnées homogènes, multiplication par H, division par la 3e composante
@@ -351,7 +355,7 @@ class FrontEnd:
         return x2[:, :2] / x2[:, 2:3]
 
     def track(self, pyr, R_cc):
-        """B2. KLT t-1 -> t avec self.klt.track_fb(prev_pyr, pyr, pts, pred) -> (p1, ok), puis RANSAC F sur
+        """KLT t-1 -> t avec self.klt.track_fb(prev_pyr, pyr, pts, pred) -> (p1, ok), puis RANSAC F sur
         les ok. Met à jour self.pts et self.ids (garder seulement les survivants)."""
         pred = self.predict(R_cc)
         p1, ok = self.klt.track_fb(self.prev_pyr, pyr, self.pts, pred)
@@ -364,7 +368,7 @@ class FrontEnd:
         self.ids = self.ids[ok]
 
     def renew(self, grayL, harris=None):
-        """C. Si len(pts) < n_max : coins de Harris (detect_corners), triés par score, hors bordure klt.win,
+        """Si len(pts) < n_max : coins de Harris (detect_corners), triés par score, hors bordure klt.win,
         acceptés seulement s'ils sont à > min_dist de tous les points déjà présents (masque uint8 + cv2.circle).
         Nouveaux ids = next_id..., next_id += n."""
         if len(self.pts) > self.n_max:
@@ -397,7 +401,7 @@ class FrontEnd:
             self.next_id += len(new)
 
     def stereo(self, grayL, grayR):
-        """D. Pour chaque point suivi, chercher son correspondant sur la même ligne dans grayR
+        """Pour chaque point suivi, chercher son correspondant sur la même ligne dans grayR
         (_match_corners, ZNCC, ratio, contrôle gauche-droite). uvR = (u - d, v) ou nan si pas d'appariement.
         """
         uvR = np.full_like(self.pts, np.nan)
@@ -429,7 +433,7 @@ class FrontEnd:
         return uvR
 
     def process(self, grayL, grayR, R_cc=None, harris=None):
-        """E. pyr = self.klt.pyramid(grayL) ; si prev_pyr existe : track ; renew ; prev_pyr = pyr ; stereo.
+        """pyr = self.klt.pyramid(grayL) ; si prev_pyr existe : track ; renew ; prev_pyr = pyr ; stereo.
         Retourne ids, uvL, uvR."""
         pyr = self.klt.pyramid(grayL)
         if self.prev_pyr is not None and len(self.pts):
@@ -534,7 +538,7 @@ class VIO:
             )
             self.lm[point_id] = fr.R @ (self.R_bc @ Pc + self.p_bc[0]) + fr.p
 
-    # ---- Squelette du back-end (étapes 1 à 7) : à compléter -----------------------------------
+    # ---- back-end : propagation IMU, reprojection, optimisation, images clés -------------------------
 
     def imu(self, dt, w, f):
         """Un échantillon IMU (gyro w, accéléromètre f) : l'ajouter à self.pre, puis propager l'état courant
@@ -548,13 +552,13 @@ class VIO:
         self.R, self.p, self.v = self.pre.predict(R0, p0, v0)
 
     def cam_pose(self, R=None, p=None, cam=0):
-        """ETAPE 1. Rotation caméra -> monde (R @ R_bc) et centre optique de la caméra cam (p + R @ p_bc[cam])."""
+        """Rotation caméra -> monde (R @ R_bc) et centre optique de la caméra cam (p + R @ p_bc[cam])."""
         R = self.R if R is None else R
         p = self.p if p is None else p
         return R @ self.R_bc, p + R @ self.p_bc[cam]
 
     def _reproj(self, Rs, ps, P, F, Li, C, UV):
-        """ETAPE 3. Observation k : image F[k], point Li[k] (P : points 3D (nL,3)), caméra C[k] (0/1), pixel UV[k].
+        """Observation k : image F[k], point Li[k] (P : points 3D (nL,3)), caméra C[k] (0/1), pixel UV[k].
         Chaîne : monde -> corps (R^T (P - p)) -> caméra (R_bc^T (Pb - p_bc[C])) -> pixel (f X/Z + cx, f Y/Z + cy).
         Retourne r = (uv_prédit - UV)/sigma_px, plus ce dont on a besoin ensuite (Pb, Pc, Z borné, masque Z > 0.05).
         """
@@ -626,7 +630,7 @@ class VIO:
         return act_arr.tolist(), fidx[r2].astype(int), k[r2].astype(int), C, UV.astype(float)
 
     def _cost(self, Rs, ps, vs, P, obs):
-        """ETAPE 5b. Somme des Huber(||r||) sur les observations valides + somme des 0.5 * ||W r_imu||^2 sur
+        """Somme des Huber(||r||) sur les observations valides + somme des 0.5 * ||W r_imu||^2 sur
         les paires d'images consécutives (pre.residual(...), pre.sqrt_info())."""
         F, Li, C, UV = obs
         r, _, _, _, valid = self._reproj(Rs, ps, P, F, Li, C, UV)
@@ -773,7 +777,7 @@ class VIO:
             self.bad.add(lid)
 
     def _is_keyframe(self, fr):
-        """ETAPE 7b. Image clé si : trop de temps depuis la dernière clé, ou trop peu de points communs avec elle,
+        """Image clé si : trop de temps depuis la dernière clé, ou trop peu de points communs avec elle,
         ou parallaxe moyenne (déplacement moyen des points communs, en px) > kf_par."""
         kf = next(f for f in reversed(self.frames[:-1]) if f.kf)
         if fr.t - kf.t >= self.kf_dt:
@@ -785,7 +789,7 @@ class VIO:
         return par > self.kf_par
 
     def _cleanup_landmarks(self):
-        """ETAPE 7c. Supprimer de self.lm les points qui n'apparaissent plus dans aucune image de la fenêtre."""
+        """Supprimer de self.lm les points qui n'apparaissent plus dans aucune image de la fenêtre."""
         seen = set()
         for f in self.frames:
             seen.update(f.ids.tolist())
@@ -793,7 +797,7 @@ class VIO:
             del self.lm[lid]
 
     def add_frame(self, t, grayL, grayR, corners=None, harris=None):
-        """ETAPE 7d (assemblage). 1. R_cc (gyro) -> self.front.process ; 2. créer la _Frame (la première = état
+        """1. R_cc (gyro) -> self.front.process ; 2. créer la _Frame (la première = état
         initial vrai, clé) ou fusionner la précédente si non clé, avec la préintégration de self.pre ;
         3. réinitialiser self.pre ; 4. _init_landmarks ; 5. _optimize ; 6. _reject_outliers ; 7. décider si fr est clé ;
         8. retirer la plus vieille image si la fenêtre déborde ; 9. _cleanup_landmarks ; 10. mettre à jour l'état

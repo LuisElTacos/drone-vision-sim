@@ -1,12 +1,8 @@
-"""stereo_dense.py : stéréo dense OpenCV (StereoSGBM) pour remplir la carte de voxels.
+"""stereo_dense.py : stéréo dense OpenCV (StereoSGBM) et filtre des bords, pour remplir la carte de voxels.
 
-Les coins + KLT restent pour la VIO ; la dense ajoute des points sur les surfaces peu texturées
-mais bordées de contours verticaux (poteaux, troncs) que les coins ratent.
-
-Mesures (dense_eval.py, séquences de dense_capture.py, réalisme actif) : SGBM retrouve ~85 % des
-poteaux / troncs contre quelques % pour les coins, mais son bruit (~0,5-1 px de disparité) épaissit
-les surfaces lointaines vers la caméra. D'où, par défaut : points denses jusqu'à portee_dense = 8 m
-seulement (coins au-delà) et un voxel n'est gardé que s'il reçoit >= min_pts points sur l'image.
+Chaîne par défaut (--front flot) : la disparité SGBM (demi-résolution, filtre_bords) est la seule source de la carte,
+jusqu'à --portee (18 m), un point moyen par voxel touché par au moins --min-pts-dense pixels ; la VIO y lit aussi la
+disparité de ses points suivis. Ancienne chaîne (--front coins) : SGBM seulement jusqu'à 8 m, coins de Harris au-delà.
 """
 import cv2
 import numpy as np

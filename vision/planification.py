@@ -112,7 +112,8 @@ class Planificateur:
                 loin = np.ones(cost_vert.shape, bool)
                 loin[max(s[0] - n, 0):s[0] + n + 1, :, max(s[2] - n, 0):s[2] + n + 1] = False
                 cost_vert[loin] = 0.0
-        prec = self.prec if (self.prec is not None and self.prec.max(axis=0).tolist() < list(blocked.shape)) else None
+        # chemin précédent gardé seulement si tous ses indices sont dans la grille (composante par composante)
+        prec = self.prec if (self.prec is not None and bool((self.prec.max(axis=0) < np.array(blocked.shape)).all())) else None
         cout = biais_chemin(cost_extra, prec, args.hysteresis)
         if cand is None:
             path = astar(blocked, cout, s, g, vm.voxel_size, w=args.w, cost_vert=cost_vert)
