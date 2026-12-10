@@ -28,7 +28,7 @@ import matplotlib.pyplot as plt
 import matplotlib.ticker
 
 ENVS = ("murs", "foret", "ville")
-BUDGET_IMG_S = 6.0   # images traitées par seconde visées (budget de temps réel)
+BUDGET_IMG_S = 8.0   # images traitées par seconde visées (budget de temps réel)
 NOM_ENV = {"murs": "Murs troués", "foret": "Forêt", "ville": "Ville"}
 COUL_ENV = {"murs": "#c2410c", "foret": "#15803d", "ville": "#1d4ed8"}
 CAUSES = ("immobile", "durée max", "sans chemin", "contacts", "fausse arrivée (VIO)")
@@ -159,6 +159,8 @@ def fig_vio(st, sortie, exclure_rmse=()):
         n_ex = sum(x["nom"] in exclure_rmse for e in envs for x in st[e]) if k == "rmse" else 0
         ax.set_title(tit + (f"\n({n_ex} vols aberrants retirés)" if n_ex else ""), fontsize=10)
     axs[1].set_yscale("log")
+    axs[1].yaxis.set_major_locator(matplotlib.ticker.LogLocator(subs=(1, 2, 5)))
+    axs[1].yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
     axs[1].yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
     fig.tight_layout()
     fig.savefig(os.path.join(sortie, "erreur_vio.png"), dpi=200)
@@ -176,11 +178,11 @@ def fig_temps(st, sortie):
             v = float(np.median([x["T"].get(k, 0.0) for x in st[e]]))
             ax.barh(i, v, left=g, color=c, label=nom if i == 0 else None)
             g += v
-        ax.text(g + 3, i, f"{g:.0f} ms", va="center", fontsize=9)
+        ax.text(g + 1, i, f"{g:.0f} ms", va="center", fontsize=8)
         tot = [v for x in st[e] for v in x["tot"]]       # temps total de chaque image (hors rendu), tous vols réunis
         if tot:
             p90 = float(np.percentile(tot, 90))
-            ax.plot(p90, i, "o", color="#111", ms=5, zorder=3)   # expliqué dans la légende de la figure
+            ax.plot(p90, i, "o", color="#111", ms=4, zorder=3)   # expliqué dans la légende de la figure
             ax.text(p90, i + 0.3, f"{p90:.0f}", ha="center", fontsize=8)
     ax.axvline(1000 / BUDGET_IMG_S, color="#111", ls="--", lw=1)
     ax.text(1000 / BUDGET_IMG_S, len(envs) - 0.45, f" budget {BUDGET_IMG_S:g} img/s", fontsize=8)
