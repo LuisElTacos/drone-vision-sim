@@ -10,8 +10,8 @@ Figures écrites (celles dont les données existent) :
   reussite_versions.png  taux de réussite par version et environnement, intervalle de Wilson à 95 %
   causes_echec.png       causes d'échec par version (barres empilées, en nombre de vols)
   erreur_vio.png         RMSE et erreur finale de la VIO / distance parcourue, par environnement (boîtes)
-  temps_calcul.png       temps médian par étape de la chaîne (ms par image, hors rendu) ; point : 90e centile du
-                         temps total par image, toutes les images des vols de l'environnement réunies
+  temps_calcul.png       temps médian par étape de la chaîne (ms par image, hors rendu) ; étiquette : médiane, et point :
+                         90e centile, du temps total par image, toutes les images des vols de l'environnement réunies
   resume.md              tableau des mêmes chiffres
 Rien n'est lancé : le script lit seulement des fichiers.
 """
@@ -178,8 +178,9 @@ def fig_temps(st, sortie):
             v = float(np.median([x["T"].get(k, 0.0) for x in st[e]]))
             ax.barh(i, v, left=g, color=c, label=nom if i == 0 else None)
             g += v
-        ax.text(g + 1, i, f"{g:.0f} ms", va="center", fontsize=8)
         tot = [v for x in st[e] for v in x["tot"]]       # temps total de chaque image (hors rendu), tous vols réunis
+        med = float(np.median(tot)) if tot else g         # étiquette : médiane du temps total (pas la somme des médianes)
+        ax.text(g + 1, i, f"{med:.0f} ms", va="center", fontsize=8)
         if tot:
             p90 = float(np.percentile(tot, 90))
             ax.plot(p90, i, "o", color="#111", ms=4, zorder=3)   # expliqué dans la légende de la figure

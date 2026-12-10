@@ -260,13 +260,12 @@ def astar(blocked, cost_extra, start_idx, goal_idx, voxel_size, w=2.0, version="
     return None
 
 # ---- A* compilé (numba) : mêmes clés de tas (f, h, i, j, k) que la version Python, donc même ordre de sortie ----
-from numba import njit as _njit, prange
 
 
 _BUF = {}   # tableaux de travail de l'A* compilé, gardés d'un appel à l'autre
 
 
-@_njit(cache=True, inline="always")
+@njit(cache=True, inline="always")
 def _lt2(F, H, N, a, b):
     """Clé a < clé b, ordre (f, h, indice linéaire) = ordre (f, h, i, j, k) des tuples Python."""
     if F[a] != F[b]:
@@ -276,7 +275,7 @@ def _lt2(F, H, N, a, b):
     return N[a] < N[b]
 
 
-@_njit(cache=True)
+@njit(cache=True)
 def _astar_nb(blocked, cost_extra, s0, s1, s2, g0, g1, g2, vs, w, c32, cost_vert, use_v, g, par, vu, fe, gen):
     """A* 26-voisins ; tableaux plats ; g, par, vu (g valide si
     vu == gen) et fe (fermé si fe == gen) réutilisés d'un appel à l'autre au lieu d'être alloués et remplis."""
@@ -429,7 +428,7 @@ def biais_chemin(cost_extra, prec, k_hyst=0.15, rayon=4):
     return _biais_nb(np.ascontiguousarray(cost_extra), m, np.float32(k_hyst), lo[0], lo[1], lo[2])
 
 
-@_njit(cache=True, parallel=True)
+@njit(cache=True, parallel=True)
 def _biais_nb(cost_extra, m, k, l0, l1, l2):
     """cost_extra + k, puis - k * m dans la boîte du chemin précédent (mêmes opérations float32 que numpy)."""
     nx, ny, nz = cost_extra.shape
@@ -446,7 +445,7 @@ def _biais_nb(cost_extra, m, k, l0, l1, l2):
     return out
 
 
-@_njit(cache=True, parallel=True)
+@njit(cache=True, parallel=True)
 def inconnu_bloque_et_vertical(L, so, sf, dist, r_unk, blocked, u0, u1, u2, v0, v1, v2, k_unk_v, use_v, s0, s2, nv):
     """Une passe pour planification.plan_marge (mêmes résultats que les expressions numpy) :
     - r_unk > 0 : blocked |= inconnu (seuil_occ >= L >= -seuil_free) à dist < r_unk, dans la boîte [u0:v0, u1:v1, u2:v2] ;

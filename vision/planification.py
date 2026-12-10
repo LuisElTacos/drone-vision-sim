@@ -15,6 +15,7 @@ class Planificateur:
         self.args = args          # options de voler.py
         self.prec = None          # chemin précédent (indices de grille)
         self.repli_trace = False  # --cible-repli : premier repli déjà tracé
+        self._cl = None           # classify du dernier appel de plan (remis à None au début de chaque plan)
 
     def plan(self, vm, C, goal_w):
         """plan_marge, puis (--r-unk-repli) nouvel essai sans --r-unk si aucun chemin, puis (--cible-repli) repli de cible."""
@@ -47,11 +48,12 @@ class Planificateur:
 
     def plan_marge(self, vm, C, goal_w, relax=False):
         """classify (--classify-classique, défaut : distances sur toute la carte) ou classify_fenetre (distances dans une
-        fenêtre de rayon --rayon-fenetre autour de la position estimée C ; 0 = toute la carte), puis A* vers la cible."""
+        fenêtre de rayon --rayon-fenetre autour de la position estimée C ; 0 = toute la carte), puis A* vers la cible.
+        À appeler par plan() : la classification est gardée dans self._cl pour les replis du même appel."""
         args = self.args
         t0 = time.perf_counter()
         seuils = {k: vars(args)[k] for k in ("d_secu", "seuil_free", "seuil_occ") if vars(args)[k] is not None}
-        if getattr(self, "_cl", None) is not None:   # repli : même classify que l'essai précédent (blocked est modifié plus bas)
+        if self._cl is not None:   # repli : même classify que l'essai précédent (blocked est modifié plus bas)
             blocked, cost_extra, j_min, libre, dist = self._cl
             blocked = blocked.copy()
         elif args.classify_classique:
@@ -63,7 +65,7 @@ class Planificateur:
             blocked, cost_extra, j_min, libre, dist = classify_fenetre(
                 vm, np.asarray(C, float), args.ymin, args.ymax, args.rayon + args.marge, rayon=rayon_f,
                 k_unk=args.k_unk, k_prox=args.k_prox, details=True, **seuils)
-        if getattr(self, "_cl", None) is None:
+        if self._cl is None:
             self._cl = (blocked.copy(), cost_extra, j_min, libre, dist)
         t1 = time.perf_counter()
         nx, nj, nz = blocked.shape
