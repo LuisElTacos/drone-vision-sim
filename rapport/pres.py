@@ -124,7 +124,7 @@ Un voxel est **occupé** si $L > 1{,}2$, ce qui demande deux impacts, donc deux 
 
 $$c(n \to m) = \lVert n - m \rVert \,\Big(1 + 2\,\mathbf{1}_{\text{inconnu}}(m) + 8\,\max\!\big(0, 1 - \tfrac{d(m)}{1{,}5\,\text{m}}\big)^2 + 0{,}15\,\mathbf{1}_{\text{hors couloir}}(m) + 10\,\mathbf{1}_{\text{vertical}}\,\mathbf{1}_{\text{non libre}}(m)\Big),$$
 
-où $d(m)$ est la distance à l'obstacle le plus proche, recalculée à chaque image par une transformée en distance sur toute la carte ; cette étape, qui fixe aussi l'état de chaque voxel et les voxels interdits, est appelée classification en III.5. L'inconnu est donc permis mais trois fois plus cher que le libre ; le choix de $w = 3$ est discuté en III.5. Le terme d'**hystérésis** (0,15) pénalise les voxels à plus de 4 voxels du chemin précédent : l'A\* ne change de route que si l'autre est nettement moins chère, ce qui évite au drone d'osciller entre deux ouvertures. Le dernier terme pénalise les pas qui montent ou descendent vers un voxel qui n'est pas franchement libre, dans un carré horizontal de 3 m de demi-côté centré sur le drone : les caméras regardent devant elles, si bien que le plafond et le sol des poches restent inconnus et formaient une fausse issue.
+où $d(m)$ est la distance à l'obstacle le plus proche, recalculée à chaque image par une transformée en distance sur toute la carte ; cette étape, qui fixe aussi l'état de chaque voxel et les voxels interdits, est appelée classification en III.5. L'inconnu est donc permis mais trois fois plus cher que le libre ; le choix de $w = 3$ est discuté en III.3. Le terme d'**hystérésis** (0,15) pénalise les voxels à plus de 4 voxels du chemin précédent : l'A\* ne change de route que si l'autre est nettement moins chère, ce qui évite au drone d'osciller entre deux ouvertures. Le dernier terme pénalise les pas qui montent ou descendent vers un voxel qui n'est pas franchement libre, dans un carré horizontal de 3 m de demi-côté centré sur le drone : les caméras regardent devant elles, si bien que le plafond et le sol des poches restent inconnus et formaient une fausse issue.
 
 **Replis.** S'il n'existe aucun chemin, l'A\* est relancé sans la règle `r-unk`. Si la cible est interdite (dès le premier essai) ou reste inaccessible, il vise à la place le voxel non interdit (libre ou inconnu) le plus proche de la cible, à moins de 1 m, dans la même composante connexe que le drone (cinq candidats essayés par distance croissante) : dans les murs troués, la cible est parfois placée si près d'un mur que les voxels gonflés l'enferment. Faute de chemin, le drone s'arrête et tourne sur lui-même pour observer ; le vol est déclaré perdu après 20 s sans chemin.
 
@@ -192,7 +192,7 @@ Une image devient clé si la parallaxe moyenne depuis la dernière clé dépasse
 
 Entre deux images, l'IMU propage l'état à 100 Hz. La pose estimée sert partout : pour placer les points dans la carte, comme départ de l'A\*, et pour la commande. Une erreur de localisation déforme donc aussi la carte.
 
-Enfin, nous n'avons pas mis en place la fermeture de boucle de VINS-Mono, qui reconnaît un lieu déjà vu pour corriger la trajectoire passée : en forêt et en ville, le drone va presque droit vers la cible et ne repasse quasiment jamais au même endroit. C'est pourquoi notre système est une odométrie et non un SLAM complet, la carte étant la grille de voxels. Sa dérive n'est pas corrigée ; elle reste en médiane entre 0,45 et 1,6 % de la distance parcourue (III.4).
+Enfin, nous n'avons pas mis en place la fermeture de boucle de VINS-Mono, qui reconnaît un lieu déjà vu pour corriger la trajectoire passée : en forêt et en ville, le drone va presque droit vers la cible et ne repasse quasiment jamais au même endroit. C'est pourquoi notre système est une odométrie et non un SLAM complet, la carte étant la grille de voxels. Sa dérive n'est pas corrigée ; elle reste en médiane entre 0,4 et 1,3 % de la distance parcourue (III.4).
 """
 
 # %% [markdown]
@@ -283,7 +283,7 @@ Le tableau 2 et la figure 8 retracent la lignée des versions du planificateur. 
 | CL | G ($w = 3$) + classification dans une fenêtre de 8 m autour du drone | 15/50 | 47/50 | 48/50 |
 | CO | G ($w = 3$) avec les coins seuls (VIO et carte), sans SGBM | 10/50 | 43/50 | 47/50 |
 
-<p class="legende">Tableau 2. Vols réussis par version (graines 0 à 49 ; 6 images par seconde, 8 pour G en gras). Le passage à $w = 3$ réduit le temps de calcul (III.5). V1, V2, CL et CO partent de G ($w = 3$, 6 images par seconde) et n'en changent qu'un point (V2 part de V1).</p>
+<p class="legende">Tableau 2. Vols réussis par version (graines 0 à 49 ; 6 images par seconde, 8 pour G en gras). Le passage à $w = 3$ réduit le temps de calcul (III.3). V1, V2, CL et CO partent de G ($w = 3$, 6 images par seconde) et n'en changent qu'un point (V2 part de V1).</p>
 </div>
 
 <figure><img src="figures/reussite_versions.png" style="width:85%"><figcaption>Figure 8. Taux de réussite par version et environnement (50 vols), intervalle de confiance à 95 % ; G à 8 images par seconde.</figcaption></figure>
@@ -304,7 +304,7 @@ Sur 50 vols, l'ancienne chaîne à coins (VIO Harris, KLT et ZNCC, carte des coi
 
 <figure><img src="figures/erreur_vio.png" style="width:85%"><figcaption>Figure 11. Distribution de l'erreur de la VIO par environnement (version G, 50 vols).</figcaption></figure>
 
-La forêt est l'environnement le plus difficile pour la VIO (figure 11 ; exemple de vol en figure 10) : le feuillage, les motifs répétitifs et le flou de mouvement gênent le suivi, et les points sont renouvelés sans cesse. La RMSE médiane vaut 19, 46 et 18 cm (murs, forêt, ville) et l'erreur finale ne dépasse pas 2,7 % de la distance parcourue. Dans les murs, l'erreur est faible en médiane, mais elle grandit quand le drone fait face à un mur à moins d'un mètre : la carte de disparité y est presque vide et presque aucun point suivi n'a de profondeur.
+La forêt est l'environnement le plus difficile pour la VIO (figure 11 ; exemple de vol en figure 10) : le feuillage, les motifs répétitifs et le flou de mouvement gênent le suivi, et les points sont renouvelés sans cesse. La RMSE médiane vaut 19, 46 et 18 cm (murs, forêt, ville) et l'erreur finale vaut en médiane 0,4, 1,3 et 0,9 % de la distance parcourue, 2,7 % au plus. Dans les murs, l'erreur est faible en médiane, mais elle grandit quand le drone fait face à un mur à moins d'un mètre : la carte de disparité y est presque vide et presque aucun point suivi n'a de profondeur.
 
 ### III.5. Temps de calcul
 
@@ -329,7 +329,7 @@ Le budget visé est de 8 images par seconde, soit 125 ms par image hors rendu. L
 
 Nous avons construit une chaîne complète, des images stéréo et de l'IMU jusqu'à la commande des moteurs, à partir des méthodes du cours : la version retenue (G) atteint la cible dans 43 vols sur 50 dans les murs troués, 49 en forêt et 50 en ville, sans aucun contact compté, en 66 à 78 ms par image en médiane, donc dans le budget de 8 images par seconde. Le passage de la chaîne à coins à la chaîne finale (flot DIS, carte par SGBM filtrée) a été décisif dans les murs (de 18 à 42 vols sur 50, $w = 2$, III.4).
 
-Les échecs restants viennent surtout de la carte. Elle garde des voxels fantômes : sur quatre vols des murs examinés en détail, 27 à 37 % des voxels occupés étaient à plus de 30 cm de la vraie surface, surtout en hauteur, et ils peuvent fermer une ouverture réelle. Un voxel touché n'étant jamais effacé, ces erreurs s'accumulent, mais les effacer coûte plus cher : une variante qui les efface par les rayons libres (trois rayons suffisent) n'a réussi que 12 vols sur 40, et laisser les rayons libres abaisser les voxels positifs ne fait pas mieux (26 vols sur 50, tableau 2, V1).
+Les échecs restants viennent surtout de la carte. Elle garde des voxels fantômes : sur quatre vols des murs examinés en détail, 27 à 37 % des voxels occupés étaient à plus de 30 cm de la vraie surface, surtout en hauteur, et ils peuvent fermer une ouverture réelle. Un voxel touché n'étant jamais effacé, ces erreurs s'accumulent, mais les effacer coûte plus cher : laisser les rayons libres abaisser les voxels positifs ne réussit que 26 vols sur 50 dans les murs (tableau 2, V1).
 
 ### IV.2. Pour aller plus loin
 

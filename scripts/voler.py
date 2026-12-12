@@ -184,8 +184,8 @@ def main():
                     help="disparités SGBM en px pleine résolution (profondeur min = f B / ndisp : 128 -> 0,79 m, 256 -> 0,40 m)")
     ap.add_argument("--sgbm-saut", type=float, default=0.10, help="saut = (max - min) > saut x max dans la fenêtre")
     ap.add_argument("--stereo", choices=("sgbm_demi", "sgbm", "coins"), default="sgbm_demi",
-                    help="points de la carte : coins + SGBM demi-résolution (défaut), coins + SGBM pleine résolution, "
-                         "ou coins seuls (version d'avant). La VIO utilise toujours les coins")
+                    help="SGBM en demi-résolution (défaut) ou en pleine résolution ; coins = carte des coins seuls, sans SGBM "
+                         "(avec --front coins seulement). --front flot : carte = SGBM seule ; --front coins : coins + SGBM jusqu'à 8 m")
     ap.add_argument("--portee-dense", type=float, default=None,
                     help="portée max des points denses (m). Défaut : --portee avec --front flot (la SGBM est la seule source "
                          "de la carte), 8 avec --front coins (au-delà seuls les coins comptent : le bruit SGBM épaissit les surfaces lointaines)")
@@ -494,7 +494,10 @@ def main():
     T = times[1:] if len(times) > 1 else times
     dist_parc = float(np.sum(np.linalg.norm(np.diff(traj, axis=0), axis=1)))
     print(f"\n  Bilan : {status} à t = {t_sim:.1f} s simulées ({len(times)} images traitées)")
-    print(f"  distance parcourue {dist_parc:.1f} m, distance finale (vraie) à la cible {np.linalg.norm(goal_w - traj[-1]):.1f} m")
+    d_finale = float(np.linalg.norm(goal_w - traj[-1]))
+    print(f"  distance parcourue {dist_parc:.1f} m, distance finale (vraie) à la cible {d_finale:.1f} m")
+    reussi = status.startswith("cible atteinte") and d_finale < 1.5
+    print(f"  vol {'réussi' if reussi else 'échoué'} (critère du rapport : arrivée déclarée et distance vraie < 1,5 m)")
     print(f"  contacts avec un obstacle : {n_contacts}")
     if np.isfinite(min_clear):
         print(f"  distance minimale bord du drone (rayon {args.rayon} m) - arbre (tronc + aiguilles) : {100 * min_clear:.0f} cm")
