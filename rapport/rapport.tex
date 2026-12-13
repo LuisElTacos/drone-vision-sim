@@ -1,9 +1,9 @@
-\documentclass[9pt,a4paper]{extarticle}
+\documentclass[10pt,a4paper,oneside]{article}
+\usepackage[a4paper,fancysections,titlepage,pagenumber]{polytechnique} % template TypographiX de l'X
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
 \usepackage[french]{babel}
 \usepackage{lmodern}
-\usepackage[a4paper,hmargin=1.7cm,vmargin=1.7cm]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
 \usepackage{longtable,booktabs,array,calc}
@@ -13,6 +13,7 @@
 \usepackage{microtype}
 \usepackage{float}
 \captionsetup{font=small,labelsep=period}
+\setlength{\emergencystretch}{2em}
 % pages de figures seules : figures en haut de page, espacement normal (sinon LaTeX les centre et les écarte)
 \makeatletter\setlength{\@fptop}{0pt}\setlength{\@fpsep}{14pt plus 4pt}\setlength{\@fpbot}{0pt plus 1fil}\makeatother
 % figures en haut des pages de texte plutôt que sur des pages de figures seules : le texte enchaîne dessous
@@ -27,9 +28,10 @@
 \newcommand{\pandocbounded}[1]{#1}
 % Généré à partir de rapport/pres.py (même texte que Pres.ipynb), puis retouché à la main (mise en page) : ne pas le
 % régénérer avec vers_latex.py, reporter les changements de texte à la main. Compiler : pdflatex rapport.tex (deux fois).
-\title{Navigation autonome d'un drone par vision stéréo}
-\author{Adrien Chaudeurge et Louis Volland --- CSC\_51073}
-\date{}
+\title[Navigation autonome d'un drone par vision stéréo]{Navigation autonome\\d'un drone par vision stéréo}
+\subtitle{CSC\_51073 -- Analyse d'image et vision par ordinateur}
+\author{Adrien Chaudeurge et Louis Volland}
+\date{Décembre 2026}
 \begin{document}
 \maketitle
 
@@ -57,7 +59,7 @@ Dans un second temps, nous avons souhaité que notre drone puisse se localiser l
 
 Dans un troisième temps, nous avons remplacé les briques qui limitaient le système. Le rendu volontairement dégradé (flou, bruit, compression) faisait décrocher le suivi de coins : il est remplacé par un flot optique dense (DIS \cite{ref4}). Les coins ratent les objets fins : la carte est désormais remplie par une stéréo dense (SGBM \cite{ref3}). Enfin, le planificateur a été amélioré pas à pas, chaque version étant évaluée sur 50 vols par environnement (section III.3).
 
-Nous nous appuyons sur les méthodes vues en cours \cite{ref2} (détecteur de Harris, corrélation le long des lignes épipolaires, triangulation, algorithme des huit points et RANSAC), sur deux algorithmes disponibles dans OpenCV, SGBM \cite{ref3} pour la stéréo dense et DIS \cite{ref4} pour le flot optique, et sur le contrôle géométrique sur \(SO(3)\) de Lee \emph{et al.} \cite{ref5} pour le contrôleur de vol. Nous avons aussi utilisé des outils d'IA, en plus de la construction de l'environnement de simulation (I.3) : pour des conseils sur le choix des méthodes et leur implémentation, pour optimiser le code, notamment avec numba, et pour lancer et dépouiller les campagnes de vols.
+Les travaux sur lesquels nous nous appuyons sont présentés en I.4. Nous avons aussi utilisé des outils d'IA, en plus de la construction de l'environnement de simulation (I.3) : pour des conseils sur le choix des méthodes et leur implémentation, pour optimiser le code, notamment avec numba, et pour lancer et dépouiller les campagnes de vols.
 
 
 \hypertarget{i.3.-environnement-de-simulation}{%
@@ -85,6 +87,26 @@ L'environnement de vol a été construit, avec l'aide d'outils d'IA, autour de M
 \includegraphics{figures/environnements.png}
 \caption{Les trois environnements, vus par la caméra gauche du drone.}
 \end{figure}
+
+\hypertarget{i.4.-travaux}{%
+\subsection*{I.4. Travaux sur lesquels nous nous appuyons}\label{i.4.-travaux}}
+\addcontentsline{toc}{subsection}{I.4. Travaux sur lesquels nous nous appuyons}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Cours CSC\_51073} \cite{ref2} : détecteur de Harris, corrélation le long des lignes épipolaires, triangulation, algorithme des huit points et RANSAC. Ce sont les briques de notre première version (II.1) et des contrôles géométriques de la VIO (II.5).
+\item
+  \textbf{VINS-Mono} \cite{ref1} : odométrie visuelle-inertielle qui optimise, sur une fenêtre glissante d'images, les erreurs de reprojection des points suivis et les mesures de l'IMU préintégrées entre deux images. Notre localisation (II.5) en reprend le schéma, avec deux caméras et sans fermeture de boucle.
+\item
+  \textbf{Semi-Global Matching} (SGBM) \cite{ref3} : stéréo dense qui approche une optimisation globale de la disparité en agrégeant les coûts d'appariement le long de plusieurs directions de l'image. Nous utilisons l'implémentation d'OpenCV pour remplir la carte (II.2).
+\item
+  \textbf{Dense Inverse Search} (DIS) \cite{ref4} : flot optique dense et rapide, obtenu en alignant des patchs par recherche inverse puis en densifiant le résultat. Nous l'utilisons, via OpenCV, pour suivre les points de la VIO (II.5).
+\item
+  \textbf{Shi et Tomasi} \cite{ref6} : critère de choix des points à suivre (plus petite valeur propre de la matrice d'autocorrélation), utilisé par VINS-Mono ; nous expliquons en II.5 pourquoi notre choix de points s'en écarte.
+\item
+  \textbf{Lee \emph{et al.}} \cite{ref5} : contrôle géométrique d'un quadrotor, où l'erreur d'attitude est calculée directement sur \(SO(3)\), sans angles d'Euler. Notre contrôleur de vol (II.6) en reprend la loi de commande des couples.
+\end{itemize}
 
 \hypertarget{iii.-muxe9thodes}{%
 \section*{II. Méthodes}\label{iii.-muxe9thodes}}

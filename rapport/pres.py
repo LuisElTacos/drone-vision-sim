@@ -27,7 +27,7 @@ Dans un second temps, nous avons souhaité que notre drone puisse se localiser l
 
 Dans un troisième temps, nous avons remplacé les briques qui limitaient le système. Le rendu volontairement dégradé (flou, bruit, compression) faisait décrocher le suivi de coins : il est remplacé par un flot optique dense (DIS [[4]](#ref-4)). Les coins ratent les objets fins : la carte est désormais remplie par une stéréo dense (SGBM [[3]](#ref-3)). Enfin, le planificateur a été amélioré pas à pas, chaque version étant évaluée sur 50 vols par environnement (section III.3).
 
-Nous nous appuyons sur les méthodes vues en cours [[2]](#ref-2) (détecteur de Harris, corrélation le long des lignes épipolaires, triangulation, algorithme des huit points et RANSAC), sur deux algorithmes disponibles dans OpenCV, SGBM [[3]](#ref-3) pour la stéréo dense et DIS [[4]](#ref-4) pour le flot optique, et sur le contrôle géométrique sur $SO(3)$ de Lee *et al.* [[5]](#ref-5) pour le contrôleur de vol. Nous avons aussi utilisé des outils d'IA, en plus de la construction de l'environnement de simulation (I.3) : pour des conseils sur le choix des méthodes et leur implémentation, pour optimiser le code, notamment avec numba, et pour lancer et dépouiller les campagnes de vols.
+Les travaux sur lesquels nous nous appuyons sont présentés en I.4. Nous avons aussi utilisé des outils d'IA, en plus de la construction de l'environnement de simulation (I.3) : pour des conseils sur le choix des méthodes et leur implémentation, pour optimiser le code, notamment avec numba, et pour lancer et dépouiller les campagnes de vols.
 
 
 ### I.3. Environnement de simulation
@@ -41,6 +41,15 @@ L'environnement de vol a été construit, avec l'aide d'outils d'IA, autour de M
 - trois environnements principaux (figure 1) : des **murs troués**, où il faut trouver les ouvertures, une **forêt** dense, et une **ville** avec des objets fins comme les lampadaires.
 
 <figure><img src="figures/environnements.png"><figcaption>Figure 1. Les trois environnements, vus par la caméra gauche du drone.</figcaption></figure>
+
+### I.4. Travaux sur lesquels nous nous appuyons
+
+- **Cours CSC_51073** [[2]](#ref-2) : détecteur de Harris, corrélation le long des lignes épipolaires, triangulation, algorithme des huit points et RANSAC. Ce sont les briques de notre première version (II.1) et des contrôles géométriques de la VIO (II.5).
+- **VINS-Mono** [[1]](#ref-1) : odométrie visuelle-inertielle qui optimise, sur une fenêtre glissante d'images, les erreurs de reprojection des points suivis et les mesures de l'IMU préintégrées entre deux images. Notre localisation (II.5) en reprend le schéma, avec deux caméras et sans fermeture de boucle.
+- **Semi-Global Matching** (SGBM) [[3]](#ref-3) : stéréo dense qui approche une optimisation globale de la disparité en agrégeant les coûts d'appariement le long de plusieurs directions de l'image. Nous utilisons l'implémentation d'OpenCV pour remplir la carte (II.2).
+- **Dense Inverse Search** (DIS) [[4]](#ref-4) : flot optique dense et rapide, obtenu en alignant des patchs par recherche inverse puis en densifiant le résultat. Nous l'utilisons, via OpenCV, pour suivre les points de la VIO (II.5).
+- **Shi et Tomasi** [[6]](#ref-6) : critère de choix des points à suivre (plus petite valeur propre de la matrice d'autocorrélation), utilisé par VINS-Mono ; nous expliquons en II.5 pourquoi notre choix de points s'en écarte.
+- **Lee *et al.*** [[5]](#ref-5) : contrôle géométrique d'un quadrotor, où l'erreur d'attitude est calculée directement sur $SO(3)$, sans angles d'Euler. Notre contrôleur de vol (II.6) en reprend la loi de commande des couples.
 """
 
 # %% [markdown]
